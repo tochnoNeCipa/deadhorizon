@@ -1,0 +1,4 @@
+# Godot editor cache and export credentials
+.godot/
+.export/
+export_credentials.cfg
