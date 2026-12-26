@@ -42,6 +42,11 @@ var brace=0.
 var limp=0.
 var dazed=0.
 var slam=0.
+var tell
+var vents
+var shutters=[]
+var quake=0.
+var heat_state=-1
 var dying=false
 var age=0.
 
@@ -85,6 +90,28 @@ func make(parent,body_type,clothes=-1):
 			m.oval(Vector3(.062*s,.123,-.164),Vector3(.023,.012,.009),SIGNAL,8)
 		marker=m.attach(skull,Vector3.ZERO,"",Kit.glow("ff702e"))
 		marker.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if mode==2:
+		tell=preload("res://art/telegraph.gd").new()
+		add_child(tell)
+		var panel=Kit.new()
+		for j in 3:
+			panel.box(Vector3(0,.36+j*.059,-.273),Vector3(.302,.023,.025),SIGNAL)
+		vents=panel.attach(spine,Vector3.ZERO,"",Kit.glow(SIGNAL))
+		vents.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for i in 2:
+			var plate=Kit.new()
+			plate.box(Vector3.ZERO,Vector3(.158,.249,.044),STEEL,.016)
+			for j in 3:
+				plate.box(Vector3(0,.055*j-.055,-.025),Vector3(.106,.012,.016),COAL)
+			plate.box(Vector3(0,.103,-.025),Vector3(.139,.013,.01),GOLD)
+			shutters.append(plate.attach(spine,Vector3((2*i-1)*.151,.418,-.312)))
+		voice=AudioStreamPlayer3D.new()
+		add_child(voice)
+		voice.stream=preload("res://art/foley.gd").cue(1)
+		voice.unit_size=11.
+		voice.max_distance=44.
+		voice.volume_db=-6.
+		voice.pitch_scale=.48
 	if mode==5:
 		voice=AudioStreamPlayer3D.new()
 		spine.add_child(voice)
@@ -135,21 +162,46 @@ func torso(m):
 		m.box(Vector3(0,.38,.24),Vector3(.42,.42,.18),COAL,.04)
 	elif mode==2:
 		m.box(Vector3(0,.42,-.215),Vector3(.481,.354,.104),COAL,.046)
-		for j in 3: m.box(Vector3(0,.36+j*.059,-.273),Vector3(.302,.023,.025),SIGNAL)
 		for s in [-1,1]:
 			m.bar(Vector3(s*.156,.12,.28),Vector3(s*.156,.84,.28),.105,RUST,9)
 			m.bar(Vector3(s*.156,.81,.28),Vector3(s*.156,.86,.28),.076,STEEL,8)
 			m.bar(Vector3(s*.156,.24,.28),Vector3(s*.156,.3,.28),.113,COAL,8)
 	elif mode==1:
 		m.box(Vector3(0,.309,-.017),Vector3(.482,.083,.403),GOLD,.017)
+		for s in [-1,1]:
+			m.bar(Vector3(.15*s,.31,-.19),Vector3(.188*s,.52,-.158),.025,GOLD)
+			m.bar(Vector3(.15*s,.31,.192),Vector3(.188*s,.52,.134),.025,GOLD)
+		m.box(Vector3(0,.368,.198),Vector3(.161,.24,.054),RUST,.012)
 	elif friendly:
 		m.box(Vector3(0,.349,.252),Vector3(.39,.499,.214),"5b5a42",.048)
 		m.bar(Vector3(.177,.43,.259),Vector3(.177,.815,.259),.013,COAL)
 		m.bar(Vector3.UP*.533,Vector3.UP*.624,.241,"214855",9)
 		m.box(Vector3(-.061,.493,-.204),Vector3(.14,.23,.043),"29716c",.021,Vector3(.31,0,-.29))
 	else:
-		m.box(Vector3(.113,.449,-.224),Vector3(.14,.064,.023),"c29467")
-		m.box(Vector3(-.135,.326,-.221),Vector3(.135,.134,.066),"552b23",.013)
+		# Distinct rural workers and patrol silhouettes, cached by outfit.
+		match outfit:
+			0:
+				m.box(Vector3(.113,.449,-.224),Vector3(.14,.064,.023),"c29467")
+				m.box(Vector3(-.135,.326,-.221),Vector3(.135,.134,.066),"552b23",.013)
+				for j in 3:
+					m.box(Vector3(-.066+j*.044,.098,-.207),Vector3(.026,.056,.02),METAL)
+			1:
+				m.box(Vector3(.021,.39,.195),Vector3(.361,.369,.177),"384138",.051)
+				m.box(Vector3(.02,.327,.291),Vector3(.25,.137,.067),"726752",.024)
+				m.bar(Vector3(-.105,.45,.209),Vector3(-.119,.758,.211),.009,STRAP)
+				m.box(Vector3(-.095,.42,-.211),Vector3(.106,.151,.069),COAL,.014)
+				for j in 3:
+					m.box(Vector3(-.095,.384+j*.019,-.248),Vector3(.075,.008,.009),METAL)
+			2:
+				m.tube(Vector3.UP*.512,Vector3.UP*.629,.214,.164,"9c8967",12)
+				m.bar(Vector3(-.23,.498,.189),Vector3(.23,.498,.189),.092,"6e4830",10)
+				for s in [-1,1]:
+					m.bar(Vector3(s*.128,.498,.18),Vector3(s*.162,.498,.18),.101,STRAP,9)
+			3:
+				m.box(Vector3(0,.456,-.201),Vector3(.251,.146,.061),"5b6361",.012)
+				m.box(Vector3(0,.166,.186),Vector3(.35,.186,.116),STRAP,.023)
+				for j in 3:
+					m.box(Vector3(-.084+.086*j,.455,-.239),Vector3(.052,.083,.021),"8e9898",.009)
 
 const STEEL="4a525d"
 func head(m):
@@ -234,6 +286,15 @@ func forearm(m):
 func sync_plates(count):
 	for i in plates.size(): plates[i].visible=i<count
 
+func thump():
+	if voice: voice.play()
+
+func heat(phase,open,guard):
+	var state=4 if open else (5 if guard else phase)
+	if heat_state==state: return
+	heat_state=state
+	vents.material_override=Kit.glow(["","ffb936","ff7933","ff382d","77ffdc","ffe697"][state])
+
 func cry():
 	if voice: voice.play()
 
@@ -241,7 +302,10 @@ func pose(action,t,rushing,wounded,stunned):
 	var wind=smoothstep(0.,.68,t)*(1.-smoothstep(.68,1.,t))
 	draw_back=wind if action==1 else 0.
 	if action in [1,4]: strike=smoothstep(.65,1.,t)
-	brace=smoothstep(0.,1.,t) if action==3 else 0.
+	brace=smoothstep(0.,1.,t) if action in [3,5] else 0.
+	if action==6:
+		quake=wind
+		strike=smoothstep(.76,1.,t)
 	if action==4: slam=wind
 	if action==2: scream=smoothstep(0.,.7,t)
 	dash=1. if rushing else 0.
@@ -273,6 +337,14 @@ func animate(dt,speed,dist):
 	strike=move_toward(strike,0.,dt*3.8)
 	scream=move_toward(scream,0.,dt*2.)
 	slam=move_toward(slam,0.,dt*3.)
+	quake=move_toward(quake,0.,dt*3.2)
+	if mode==2:
+		var shift=.083 if heat_state==5 else (.23 if heat_state==4 else .135)
+		for i in 2:
+			var x=shutters[i].position.x
+			shutters[i].position.x=move_toward(x,shift*(i*2-1),dt*.98)
+		# Keep the charge readable under sustained automatic fire.
+		flinch=minf(flinch,.14 if heat_state==5 else .4)
 	var ready=1.-smoothstep(1.6,4.,dist/scale_factor)
 	var bob=absf(swing)*.052*gait
 	spine.position=Vector3(0,.84-bob+.012*inhale,-.11*lunge)
@@ -287,6 +359,10 @@ func animate(dt,speed,dist):
 		skull.rotation.z+=sin(clock*1.4+rest)*.12
 	spine.position.y-=.19*brace+.08*dazed+.074*limp*maxf(swing,0.)
 	spine.rotation.x+=.35*draw_back+.32*slam+.31*scream-.32*brace-.26*dash-.39*dazed
+	if mode==2:
+		spine.rotation.x+=.32*quake
+		spine.rotation.z+=.21*brace
+		spine.position.y+=.087*quake-.079*dazed
 	spine.rotation.z+=.18*limp+.09*sin(clock*4.+rest)*dazed
 	skull.rotation.x+=.53*scream+.23*dash
 	skull.rotation.z+=.09*scream*sin(clock*26.)
@@ -306,8 +382,14 @@ func animate(dt,speed,dist):
 		lift+=2.12*slam-.62*scream-.43*brace+.31*dash-.48*dazed
 		if mode==0 and i==outfit%2: lift-=.35*(1.-lunge)
 		if i==side: lift-=1.12*draw_back
-		if mode==2 and i!=side: lift+=1.35*lunge
-		arms[i].rotation=Vector3(lift+flinch*.31,0,s*(.156+.051*inhale+.183*flinch+.82*scream+.32*draw_back))
+		if mode==2:
+			if i!=side: lift+=1.35*lunge
+			lift+=1.2*quake+.21*brace*s
+		elif mode==1:
+			lift-=.64*gait+.29*dash
+		elif mode==6:
+			lift+=.22*ready*(1.-lunge)
+		arms[i].rotation=Vector3(lift+flinch*.31,0,s*(.156+.051*inhale+.183*flinch+.82*scream+.32*draw_back+.69*quake))
 		elbows[i].rotation=Vector3(.47 if friendly else .63+.23*amp-.49*lunge,0,-s*.18)
 
 var flight=Vector3.ZERO
@@ -315,6 +397,7 @@ func collapse(launch=Vector3.ZERO):
 	flight=launch
 	dying=true
 	marker.visible=false
+	if tell: tell.clear()
 	age=0
 func _physics_process(dt):
 	if not dying or flight.is_zero_approx() or get_parent().get_parent().state!="play": return

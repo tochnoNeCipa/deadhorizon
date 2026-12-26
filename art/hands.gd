@@ -255,10 +255,11 @@ func animate(dt,g,moving,running):
 		var pos=Vector3(.113,-.072,-.482) if held==0 else Vector3(.274,-.065,-.72)
 		position=position.lerp(pos,show)
 		rotation=rotation.lerp(Vector3(0.,1.38+.14*turn,-.49+.86*turn),show)
-	var flame=kick_time<.051 and held!=4
+	var flame=kick_time<.051 and held!=4 and not quiet[held]
 	muzzle.visible=flame
 	effect.visible=flame
 	muzzle.position=Vector3(0,.014,-LENGTH[held]-.04)
+	if held==1 and not hardware.is_empty() and hardware[1][0].visible: muzzle.position.z-=.081
 	if g.sidestep>0. and not reduced:
 		var duck=sin(PI*g.sidestep/.245)
 		position.y-=duck*.092
@@ -266,7 +267,7 @@ func animate(dt,g,moving,running):
 	muzzle.rotation.z=kick_time*41.
 	muzzle.scale=Vector3.ONE*(.74+snap*.32)
 	effect.position=muzzle.position
-	if held==4: snap=0.
+	if held==4 or quiet[held]: snap=0.
 	effect.light_energy=3.8*snap
 	mat.set_shader_parameter("flare",snap)
 	mat.set_shader_parameter("daylight",smoothstep(-.45,.36,cos(g.clock*.024)))
@@ -286,3 +287,85 @@ func animate(dt,g,moving,running):
 		var joint=grasp+Vector3(0,-.032,.046)
 		arms[i].transform=Transform3D(Basis.looking_at(joint-elbow),joint)
 		arms[i].scale.z=joint.distance_to(elbow)
+
+# Small accessory surfaces stay on their moving parts through reload and inspection.
+var hardware=[]
+var quiet=[false,false,false,false,false]
+
+func attachments(fitted):
+	if hardware.is_empty():
+		for weapon in 4:
+			var row=[]
+			for part in 3:
+				var obj=make_accessory(weapon,part)
+				obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				obj.layers=2
+				row.append(obj)
+			hardware.append(row)
+	for i in 4:
+		for j in 3: hardware[i][j].visible=(fitted[i] & (1<<j))!=0
+	quiet[0]=hardware[0][0].visible
+	quiet[2]=hardware[2][2].visible
+
+func make_accessory(i,j):
+	var k=Kit.new()
+	var parent=models[i]
+	var z=-LENGTH[i]
+	if (i==0 and j==0) or (i==2 and j==2):
+		if i==0: parent=slides[i]
+		var y=.027 if i==0 else .005
+		k.bar(Vector3(0,y,z+.023),Vector3(0,y,z-.173),.041,"2e363b",20)
+		for n in 7:
+			var t=z-.013-n*.023
+			k.bar(Vector3(0,y,t),Vector3(0,y,t-.006),.043,"151b20",20)
+		k.bar(Vector3(0,y,z-.17),Vector3(0,y,z-.179),.036,BLUE,20)
+		k.bar(Vector3(0,y,z-.179),Vector3(0,y,z-.182),.017,BLACK,16)
+	elif i==0 and j==1:
+		parent=mags[i]
+		k.box(Vector3(0,-.205,.048),Vector3(.055,.069,.075),BLACK,.009)
+		k.box(Vector3(0,-.24,.048),Vector3(.061,.012,.081),TAN,.004)
+	elif i==0:
+		parent=slides[i]
+		for s in [-1,1]:
+			k.box(Vector3(.037*s,.025,-.136),Vector3(.011,.056,.146),TAN,.005)
+			for t in 5: k.box(Vector3(.043*s,.039,-.092-.022*t),Vector3(.003,.021,.008),GUN,0,Vector3(-.26,0,0))
+		k.box(Vector3(0,.066,-.15),Vector3(.055,.012,.118),TAN,.005)
+	elif i==1 and j==0:
+		k.bar(Vector3(0,.005,z+.031),Vector3(0,.005,z-.081),.035,LIGHT,18)
+		for n in 4:
+			var t=z-.019*n
+			k.bar(Vector3(0,.005,t),Vector3(0,.005,t-.012),.036,BLACK,18)
+		k.bar(Vector3(0,.005,z-.081),Vector3(0,.005,z-.082),.026,BLACK,18)
+	elif i==1 and j==1:
+		parent=slides[i]
+		k.box(Vector3(0,-.064,-.407),Vector3(.108,.08,.221),"485859",.009)
+		for t in 6: k.box(Vector3(0,-.065,-.487+.032*t),Vector3(.11,.081,.013),BLACK,.005)
+	elif i==1:
+		k.bar(Vector3(0,-.048,-.6),Vector3(0,-.048,-.726),.026,TAN,14)
+		k.bar(Vector3(0,-.048,-.693),Vector3(0,-.048,-.734),.029,BLACK,14)
+	elif i==2 and j==0:
+		parent=mags[i]
+		k.box(Vector3(0,-.297,-.17),Vector3(.071,.121,.098),BLACK,.008,Vector3(.23,0,0))
+		for t in 4: k.box(Vector3(0,-.26-.025*t,-.161-.006*t),Vector3(.073,.011,.103),GUN,.003)
+		k.box(Vector3(0,-.357,-.183),Vector3(.078,.018,.11),TAN,.005)
+	elif i==2:
+		k.bar(Vector3(0,.013,-.457),Vector3(0,.013,-.504),.048,BLUE,16)
+		k.bar(Vector3(0,.013,-.465),Vector3(0,.013,-.477),.051,BRASS,16)
+		k.bar(Vector3(0,.041,-.479),Vector3(0,.072,-.479),.022,BLACK,12)
+	elif j==0:
+		k.bar(Vector3(0,.136,-.286),Vector3(0,.136,-.382),.068,BLUE,24)
+		for n in 4:
+			var t=-.31-.018*n
+			k.bar(Vector3(0,.136,t),Vector3(0,.136,t-.008),.071,BLACK,24)
+		k.bar(Vector3(.04,.136,-.085),Vector3(.087,.136,-.085),.024,BRASS,16)
+		k.box(Vector3(0,.15,.133),Vector3(.046,.004,.003),DOT)
+		k.box(Vector3(0,.137,.133),Vector3(.004,.033,.003),DOT)
+	elif j==1:
+		parent=slides[i]
+		k.bar(Vector3(.08,.024,-.078),Vector3(.121,-.034,-.071),.012,LIGHT)
+		k.oval(Vector3(.122,-.034,-.071),Vector3(.028,.025,.031),TAN)
+	else:
+		parent=mags[i]
+		for s in [-1,1]: k.bar(Vector3(.032*s,-.181,-.157),Vector3(.032*s,-.292,-.157),.008,TAN)
+		k.bar(Vector3(-.032,-.292,-.157),Vector3(.032,-.292,-.157),.008,TAN)
+	return k.attach(parent,Vector3.ZERO,"",mat)

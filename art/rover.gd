@@ -12,8 +12,22 @@ var chassis
 var axle=[]
 var steering
 var screen
-var wiper
-var lamp
+var wipers=[]
+var sweep_time=0.
+var drive_time=0.
+var glass_drops
+var lamps=[]
+var reverse
+var taillights
+var headglass
+var backup
+var rear_view
+var back_cam=false
+var on_board=false
+var torch_power=0.
+var display
+var indicators=[]
+var tuning=[]
 var roll=0.0
 var last_speed=0.0
 var suspension=0.0
@@ -117,11 +131,21 @@ func _ready():
 	city_glass=glass.attach(chassis)
 	var light=Kit.new()
 	var red=Kit.new()
+	var white=Kit.new()
+	var tail=Kit.new()
 	for s in [-1,1]:
 		light.bar(Vector3(s*.721,.832,-2.14),Vector3(s*.721,.832,-2.169),.133,BONE,12)
 		red.box(Vector3(s*.859,.805,2.138),Vector3(.163,.124,.031),"ff5c35")
-	light.attach(chassis,Vector3.ZERO,"",Kit.glow("ffe8b0"))
+		white.box(Vector3(s*.859,.681,2.15),Vector3(.158,.064,.027),BONE)
+		tail.box(Vector3(s*.859,.943,2.146),Vector3(.157,.092,.026),RED)
+	red.box(Vector3(0,1.856,2.029),Vector3(.64,.042,.019),RED)
+	headglass=light.attach(chassis,Vector3.ZERO,"",Kit.glow("9b9281"))
+	taillights=tail.attach(chassis,Vector3.ZERO,"",Kit.glow("a3180d"))
+	taillights.hide()
+	reverse=white.attach(chassis,Vector3.ZERO,"",Kit.glow("f5ffff"))
+	reverse.hide()
 	brake=red.attach(chassis,Vector3.ZERO,"",Kit.glow("ff572a"))
+	brake.hide()
 	var rim=Kit.new()
 	rim.pivot=Transform3D(Basis(Vector3.BACK,-PI*.5),Vector3.ZERO)
 	rim.loft(Vector3.ZERO,[[-.17,.218,.218,0],[-.18,.302,.302,0],[-.164,.378,.378,0],[-.135,.415,.415,0],[-.09,.426,.426,0],[.09,.426,.426,0],[.135,.415,.415,0],[.164,.378,.378,0],[.18,.302,.302,0],[.17,.218,.218,0]],BLACK,40)
@@ -145,19 +169,52 @@ func _ready():
 			axle.append(knuckle)
 	var spare=Kit.show_mesh(chassis,tire,Vector3(.21,1.069,2.207))
 	spare.rotation.y=PI/2
-	lamp=SpotLight3D.new()
-	chassis.add_child(lamp)
-	lamp.position=Vector3(0,.96,-2.25)
-	lamp.rotation.x=-.084
-	lamp.spot_angle=38
-	lamp.spot_range=36
-	lamp.light_color=Color("ffdfaf")
-	lamp.light_energy=8
-	lamp.visible=false
+	for i in 2:
+		var lamp=SpotLight3D.new()
+		add_child(lamp)
+		lamp.position=Vector3(0,.87,-2.23)
+		lamp.light_color=Color("ffe1b2")
+		lamp.spot_angle_attenuation=1.5
+		lamp.spot_attenuation=.87
+		lamp.shadow_enabled=false
+		lamp.hide()
+		lamps.append(lamp)
+	backup=SpotLight3D.new()
+	add_child(backup)
+	backup.position=Vector3(0,.81,2.49)
+	backup.rotation=Vector3(-.19,PI,0)
+	backup.spot_angle=49.
+	backup.spot_range=13.
+	backup.light_color=Color("dae9ff")
+	backup.light_energy=3.8
+	backup.hide()
+	accessories()
 	cockpit()
 
 const RUBBER="131d27"
 const BRASS="ff962f"
+# The visual upgrades track the number of serviced stations, independent of order.
+func accessories():
+	var snorkel=Kit.new()
+	snorkel.bar(Vector3(.94,1.019,-1.16),Vector3(.94,1.96,-.83),.063,DARK)
+	snorkel.box(Vector3(.946,1.99,-.89),Vector3(.158,.133,.218),BLACK,.023)
+	for j in 4:
+		snorkel.box(Vector3(.94,1.95+.025*j,-1.004),Vector3(.131,.009,.012),METAL)
+	tuning.append(snorkel.attach(chassis))
+	var bumper=Kit.new()
+	for s in [-1,1]:
+		bumper.bar(Vector3(s*.485,.39,-2.22),Vector3(s*.485,1.062,-2.245),.062,DARK)
+		bumper.bar(Vector3(s*.485,1.062,-2.245),Vector3(s*.942,.597,-2.224),.039,STEEL)
+	for y in [.535,1.062]:
+		bumper.bar(Vector3(-.485,y,-2.245),Vector3(.485,y,-2.245),.055,STEEL)
+	tuning.append(bumper.attach(chassis))
+	var pipes=Kit.new()
+	for s in [-1,1]:
+		pipes.bar(Vector3(s*.781,.34,1.87),Vector3(s*.781,.335,2.22),.119,METAL,16)
+		pipes.bar(Vector3(s*.781,.335,2.21),Vector3(s*.781,.335,2.23),.096,BLACK,16)
+	tuning.append(pipes.attach(chassis))
+	for item in tuning: item.hide()
+
 func cockpit():
 	screen=Kit.node(chassis)
 	var k=Kit.new()
@@ -185,43 +242,129 @@ func cockpit():
 	wheel.bar(Vector3.FORWARD*.023,Vector3.BACK*.032,.069,BLACK)
 	wheel.attach(steering)
 	steering.rotation.x=-.48
+	var lcd=Kit.new()
+	lcd.box(Vector3(0,1.266,-.429),Vector3(.183,.106,.023),BLACK,.006)
+	lcd.attach(screen)
+	display=Label3D.new()
+	screen.add_child(display)
+	display.font_size=42
+	display.pixel_size=.00092
+	display.position=Vector3(0,1.28,-.407)
+	display.outline_size=0
+	display.modulate=Color("b6f3dd")
+	display.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var dot=Kit.new()
+	dot.box(Vector3.ZERO,Vector3(.031,.008,.006),BONE)
+	for i in 3:
+		indicators.append(dot.attach(screen,Vector3((i-1)*.048,1.241,-.41),"",Kit.glow(["61ceff","ff5936","69ffab"][i])))
 	var sweep=Kit.new()
 	sweep.bar(Vector3.ZERO,Vector3.UP*.505,.009,BLACK)
-	sweep.box(Vector3(0,.548,0),Vector3(.028,.361,.021),DARK)
-	wiper=sweep.attach(screen,Vector3(-.221,1.189,-.915))
+	sweep.box(Vector3(0,.445,0),Vector3(.024,.47,.018),DARK)
+	for x in [-.54,.21]:
+		var pivot=Kit.node(screen,Vector3(x,1.161,-.969))
+		pivot.rotation.x=.32
+		var blade=sweep.attach(pivot,Vector3(0,0,-.044))
+		blade.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		wipers.append(blade)
+	glass_drops=MeshInstance3D.new()
+	glass_drops.mesh=QuadMesh.new()
+	glass_drops.mesh.size=Vector2(1.76,.793)
+	glass_drops.material_override=ShaderMaterial.new()
+	glass_drops.material_override.shader=preload("res://art/windscreen.gdshader")
+	glass_drops.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	glass_drops.position=Vector3(0,1.512,-.854)
+	glass_drops.rotation.x=.32
+	screen.add_child(glass_drops)
 	var needle=Kit.new()
 	needle.box(Vector3(0,.025,0),Vector3(.006,.056,.005),BRASS)
 	speed_needle=needle.attach(screen,Vector3(-.183,1.265,-.403),"",Kit.glow("ffa043"))
 	f_needle=needle.attach(screen,Vector3(.183,1.265,-.403),"",Kit.glow("ffa043"))
 	screen.visible=false
 
+func illumination(g,speed):
+	# The same F switch commands high beams while driving. Suppress the
+	# hand light inside the cabin so the dashboard never washes out.
+	if on_board!=g.driving:
+		on_board=g.driving
+		if on_board:
+			torch_power=g.light.light_energy
+			g.light.light_energy=0.
+		else:
+			g.light.light_energy=torch_power
+			g.cam.rotation.y=0.
+			g.cam.rotation.z=0.
+	var high=on_board and g.light.visible
+	var lit=on_board and (high or cos(g.clock*.024)<.32 or g.wetness>.58)
+	var braking=on_board and (g.handbrake or g.down(KEY_SPACE)>0. or speed*g.down(KEY_S)>0. or speed*g.down(KEY_W)<0. or absf(speed)<absf(last_speed)-.1)
+	headglass.material_override=Kit.glow("fff4d6" if lit else "9b9281")
+	taillights.visible=lit or braking
+	brake.visible=braking
+	reverse.visible=on_board and speed<-.18
+	backup.visible=reverse.visible
+	for i in 2:
+		var beam=lamps[i]
+		var dual=g.quality>0
+		beam.visible=lit and (dual or i==0)
+		if not beam.visible: continue
+		var side=float(i*2-1) if dual else 0.
+		beam.position.x=.721*side
+		beam.rotation=Vector3(-.046 if high else -.095,steer*.35-side*.076,0.)
+		beam.spot_range=61. if high else 36.
+		beam.spot_angle=(26. if high else 34.)+(0. if dual else 5.)
+		beam.light_energy=(6.1 if high else 4.)*(1. if dual else 1.87)
+
+func instruments(g,d,speed):
+	var wet=smoothstep(.52,.82,g.wetness)
+	drive_time+=d
+	if wet>.05 or sweep_time>.0:
+		sweep_time+=d*lerpf(3.1,6.6,wet)
+		if sweep_time>=TAU: sweep_time=0.
+	var sweep=-.44-1.035*cos(sweep_time)
+	for wiper in wipers: wiper.rotation.z=sweep
+	glass_drops.visible=wet>.0 and g.quality>0
+	if glass_drops.visible:
+		glass_drops.material_override.set_shader_parameter("blade",sweep)
+		glass_drops.material_override.set_shader_parameter("drive_time",drive_time)
+		glass_drops.material_override.set_shader_parameter("moisture",wet)
+	steering.rotation.z=steer*2.1
+	speed_needle.rotation.z=lerpf(speed_needle.rotation.z,2.14-absf(speed)*.122,clampf(d*14.,0.,1.))
+	f_needle.rotation.z=2.14-g.fuel*.043
+	var label="%s  %03d"%["R" if speed<-.18 else ("D" if speed>.18 else "N"),roundi(absf(speed)*3.6)]
+	if label!=display.text: display.text=label
+	indicators[0].visible=g.light.visible
+	indicators[1].visible=g.fuel<15.
+	indicators[2].visible=g.garage.boosting
+
 func update(g,d):
-	camera_motion(g,d)
-	var onboard=g.driving
-	var speed=g.speed if onboard else 0.0
-	screen.visible=onboard and not chase
-	city_glass.visible=not onboard or chase
-	lamp.visible=onboard and (cos(g.clock*.024)<.32 or g.light.visible)
+	var speed=g.speed if g.driving else 0.0
+	steer=lerpf(steer,(g.down(KEY_A)-g.down(KEY_D))*.45 if g.driving else 0.,1.-exp(-10.*d))
+	illumination(g,speed)
+	for i in tuning.size(): tuning[i].visible=i<g.garage.found.size()
 	roll=fmod(roll-speed*d/.433,TAU)
-	steer=lerpf(steer,(g.down(KEY_A)-g.down(KEY_D))*.45 if onboard else 0.,d*8)
-	brake.visible=onboard and (g.handbrake or g.down(KEY_SPACE)>0 or absf(speed)<absf(last_speed)-.1)
 	for i in 4:
 		if i<2: axle[i].rotation.y=steer
 		axle[i].get_child(0).rotation.x=roll
-	suspension=lerpf(suspension,clampf(speed-last_speed,-.3,.3)*.06,d*6)
+	suspension=lerpf(suspension,clampf(speed-last_speed,-.3,.3)*.06,1.-exp(-6.*d))
 	last_speed=speed
 	chassis.rotation=Vector3(suspension,0,steer*speed*.004-g.slip*.06)
 	chassis.position.y=sin(g.clock*16.)*minf(.012,absf(speed)*.00063)
-	steering.rotation.z=steer*2.1
-	speed_needle.rotation.z=2.14-absf(speed)*.16
-	f_needle.rotation.z=2.14-g.fuel*.043
-	wiper.rotation.z=-1.53 if g.wetness<.65 else -.41+sin(g.clock*5.)*1.15
+	camera_motion(g,d)
+	screen.visible=g.driving and not chase and not back_cam
+	city_glass.visible=not screen.visible
+	if screen.visible: instruments(g,d,speed)
 
 var chase=false
 var boom
 var tail_view
 var spray=[]
 func camera_setup(env):
+	rear_view=Camera3D.new()
+	add_child(rear_view)
+	rear_view.environment=env
+	rear_view.position=Vector3(0,1.83,2.18)
+	rear_view.rotation=Vector3(-.248,PI,0.)
+	rear_view.fov=81.
+	rear_view.near=.055
 	boom=SpringArm3D.new()
 	add_child(boom)
 	boom.position=Vector3.UP*1.77
@@ -274,6 +417,7 @@ func camera_setup(env):
 
 func camera_toggle(on,g):
 	chase=on
+	back_cam=false
 	boom.set_physics_process_internal(on)
 	if on:
 		tail_view.position.z=boom.spring_length
@@ -282,10 +426,29 @@ func camera_toggle(on,g):
 	else: g.cam.make_current()
 
 func camera_motion(g,d):
+	var reduced=g.gun.reduced
 	if chase:
-		var target=Vector3(-.239-absf(g.speed)*.001,-steer*.37,0.)
-		boom.rotation=boom.rotation.lerp(target,clampf(d*4.4,0,1))
-		tail_view.fov=move_toward(tail_view.fov,68.+minf(absf(g.speed)*.36,10.)+(4. if g.garage.boosting else 0.),d*25.)
+		var slip=clampf(g.slip,-.53,.53)
+		var glance=0. if reduced else steer*clampf(g.speed*.09,-1.,1.)*.275
+		var target=Vector3(-.271-absf(g.speed)*.0008,glance+slip*.44,-rotation.z*.76)
+		boom.rotation=boom.rotation.lerp(target,1.-exp(-5.4*d))
+		boom.spring_length=move_toward(boom.spring_length,6.6+minf(absf(g.speed)*.038,1.26),d*2.)
+		var broaden=0. if reduced else minf(absf(g.speed)*.3,9.)+(3. if g.garage.boosting else 0.)
+		tail_view.fov=move_toward(tail_view.fov,68.+broaden,d*25.)
+	elif g.driving:
+		var reversing=g.speed<(-.15 if back_cam else -.92)
+		if reversing and not rear_view.current:
+			rear_view.make_current()
+			rear_view.reset_physics_interpolation()
+		elif not reversing and back_cam:
+			g.cam.make_current()
+		back_cam=reversing
+		var turn=0. if reduced else steer*clampf(g.speed*.09,-1.,1.)
+		var tilt=0. if reduced else rotation.z*.54+chassis.rotation.z*.44
+		g.cam.rotation.z=lerpf(g.cam.rotation.z,tilt,1.-exp(-7.*d))
+		g.cam.rotation.y=lerpf(g.cam.rotation.y,turn*.31,1.-exp(-7.*d))
+		g.cam.rotation.x=rotation.x-.121+(0. if reduced else suspension*.52)
+		rear_view.rotation.y=PI+turn*.24
 	for ps in spray:
 		ps.emitting=chase and absf(g.speed)>6 and g.quality>0
 		ps.mesh.material.albedo_color=Color("acd5e1") if g.wetness>.54 or g.car.position.y<-.48 else Color("c7ac82")

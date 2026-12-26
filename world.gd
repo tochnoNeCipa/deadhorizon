@@ -149,6 +149,7 @@ func populate():
 				var h=rng.randf_range(3.,9.)
 				for stop in preload("res://garage.gd").SITES:
 					if p.distance_to(stop)<radius+3.: skip=true
+				if absf(p.x-23.)<16.+radius and absf(p.z+293.)<16.+radius: skip=true
 				used.append([p,radius])
 				if skip: continue
 				if i in [2,3,4]: footprints.append(p)

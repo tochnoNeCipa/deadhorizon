@@ -8,7 +8,13 @@ var shrubs=[]
 var windmat
 var density=1
 var contact
-var wetness=0.0
+var cloth=ShaderMaterial.new()
+var wetness=0.0:
+	set(value):
+		if is_equal_approx(wetness,value): return
+		wetness=value
+		if windmat: windmat.set_shader_parameter("weather",value)
+		if cloth.shader: cloth.set_shader_parameter("weather",value)
 
 func setup_land():
 	var noise=FastNoiseLite.new()
@@ -19,6 +25,7 @@ func setup_land():
 	var atlas=noise.get_seamless_image(512,512,false,false,.15)
 	atlas.generate_mipmaps()
 	noise_map=ImageTexture.create_from_image(atlas)
+	cloth.shader=preload("res://art/pennant.gdshader")
 	windmat=ShaderMaterial.new()
 	windmat.shader=preload("res://art/wind.gdshader")
 	var shade=Image.create(64,64,false,Image.FORMAT_RGBA8)
@@ -34,6 +41,7 @@ func setup_land():
 	contact.material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	contact.material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	for j in 6: flora(j)
+	rushes()
 
 func shadow(parent,p,w,h):
 	var sm=Kit.show_mesh(parent,contact,p+Vector3.UP*.013)
@@ -48,7 +56,6 @@ func ground(n,origin,dry):
 	mat.shader=preload("res://art/ground.gdshader")
 	mat.set_shader_parameter("noise_tex",noise_map)
 	mat.set_shader_parameter("wet",wetness)
-	mat.set_shader_parameter("urban",float(city))
 	Roads.bind_tile(mat,origin)
 	surfaces[n.get_instance_id()]=mat
 	land.tile(n,origin,mat)
@@ -60,11 +67,11 @@ func flora(index):
 	var rng=RandomNumberGenerator.new()
 	rng.seed=2026+index
 	var k=Kit.new()
-	var palette=["518566","e7a53f","348275","ffbd58","d65533","e47641"]
+	var palette=["426a45","839650","4d824e","ca994c","8d683e","c48e45"]
 	for j in 16:
 		var angle=rng.randf()*TAU
 		var radial=Vector3(sin(angle),0,cos(angle))
-		var p=radial*rng.randf_range(.06,.58)
+		var p=radial*rng.randf_range(.06,.53)-Vector3.UP*.041
 		var w=radial.cross(Vector3.UP)*rng.randf_range(.026,.065)
 		var tip=p+radial*rng.randf_range(.12,.31)+Vector3.UP*rng.randf_range(.16,.48)
 		var tint=Color(palette[index]).darkened(rng.randf()*.34)
@@ -80,11 +87,44 @@ func flora(index):
 			k.face(p+Vector3.LEFT*.066,p+Vector3.FORWARD*.063,p+Vector3.RIGHT*.065,p+Vector3.BACK*.068,Vector3.UP,Color("ffca55" if j%2 else "ffe7b1"))
 	shrubs.append(k.bake(windmat))
 
+func rushes():
+	# One shared clump for the silt strip. Each stalk is two crossed strips.
+	var k=Kit.new()
+	for j in 13:
+		var a=j*2.4
+		var lean=Vector3(sin(a),0,cos(a))
+		var root=lean*(.18+.14*sin(4.*j))-Vector3.UP*.09
+		var head=root+lean*.14+Vector3.UP*(.99+.22*sin(j*1.67))
+		var leaf=root+lean*.48+Vector3.UP*(.56+.12*cos(a))
+		var w=lean.cross(Vector3.UP)
+		var c=Color("6e813a").darkened(.12+.11*cos(3.*j))
+		k.tri(root-w*.042,root+w*.042,leaf,Vector3.UP,c)
+		k.face(root-w*.018,root+w*.018,head+w*.01,head-w*.01,lean,c.lightened(.15))
+		k.face(root-lean*.018,root+lean*.018,head+lean*.01,head-lean*.01,w,c)
+		if j%3==0:
+			k.bar(head-Vector3.UP*.12,head+Vector3.UP*.064,.032,"8a5632",5)
+	shrubs.append(k.bake(windmat))
+
+func reed_banks(buf,origin):
+	if absf(origin.x-146.)>68.: return
+	var r=RandomNumberGenerator.new()
+	r.seed=573+int(origin.z)*213
+	for side in [-1,1]:
+		for i in 24:
+			var z=origin.z+r.randf_range(-31.8,31.8)
+			var x=land.river(z)+side*r.randf_range(9.2,12.8)
+			if x-origin.x< -32. or x-origin.x>=32.: continue
+			var point=land.snap(Vector3(x,0,z))
+			if Roads.distance(point)<6. or point.y<-.72: continue
+			var scale_factor=.85+.22*sin(z*.74)
+			var axis=Basis(Vector3.UP,z*4.).scaled(Vector3.ONE*scale_factor)
+			buf.append(Transform3D(axis,point-origin))
+
 func scatter(n,origin,dry,city):
 	# Deterministic instances never consume the pickup generator's random sequence.
 	var r=RandomNumberGenerator.new()
 	r.seed=int(origin.x*127+origin.z*981)+2210
-	var buf=[[],[],[]]
+	var buf=[[],[],[],[]]
 	for j in (105 if city else 580):
 		var a=r.randf_range(-31.9,31.9)
 		var b=r.randf_range(-31.9,31.9)
@@ -100,10 +140,12 @@ func scatter(n,origin,dry,city):
 		var s=r.randf_range(.36,1.28)*( .61 if dry else 1.)
 		var which=0 if j%3==0 else (1 if j%7 else 2)
 		buf[which].append(Transform3D(Basis(Vector3.UP,r.randf()*TAU).scaled(Vector3.ONE*s),Vector3(a,land.height(site),b)))
-	for i in 3:
+	reed_banks(buf[3],origin)
+	for i in 4:
+		if buf[i].is_empty(): continue
 		var mm=MultiMesh.new()
 		mm.transform_format=MultiMesh.TRANSFORM_3D
-		mm.mesh=shrubs[i+(3 if dry else 0)]
+		mm.mesh=shrubs[6 if i==3 else i+(3 if dry else 0)]
 		mm.instance_count=buf[i].size()
 		for j in mm.instance_count: mm.set_instance_transform(j,buf[i][j])
 		var mi=MultiMeshInstance3D.new()

@@ -63,6 +63,32 @@ func furnish_mesh(k):
 	k.box(Vector3(.0,.015,0),Vector3(7.93,.04,7.93),"66544b")
 	for i in 13: k.box(Vector3(i*.6-3.6,.037,0),Vector3(.015,.008,7.93),"3a3637")
 
+func old_shops(base,floors):
+	# Small local landmarks. Their geometry shares the same walls and doorway.
+	var id=posmod(roundi(base.position.x/16.)+roundi(base.position.z/8.)+floors,4)
+	var key="shop_"+str(id)
+	if not Kit.library.has(key):
+		var k=Kit.new()
+		var hue=["366858","ac6634","366977","8a3530"][id]
+		k.box(Vector3(0,3.18,5.13),Vector3(3.25,.62,.11),GUNMETAL)
+		k.box(Vector3(0,3.18,5.2),Vector3(3.11,.49,.05),hue)
+		k.box(Vector3(0,3.49,5.15),Vector3(3.31,.046,.22),BONE)
+		k.box(Vector3(-2.57,1.63,-3.81),Vector3(2.19,1.32,.085),RUBBER)
+		k.box(Vector3(-2.57,1.63,-3.753),Vector3(2.06,1.21,.042),hue)
+		# Notice board, notes and a red string between marked locations.
+		for j in 6:
+			var x=-3.27+.66*(j%3)
+			var y=1.36+floorf(j/3.)*.54
+			var paper=["d9c990","eadbc1","b0a581"][(j+id)%3]
+			k.box(Vector3(x,y,-3.718),Vector3(.36,.39,.02),paper,0,Vector3(0,0,.18*sin(j+id)))
+			k.box(Vector3(x,y+.067,-3.7),Vector3(.24,.038,.018),RUBBER)
+			k.box(Vector3(x,y-.026,-3.7),Vector3(.2,.015,.02),RUBBER)
+		k.bar(Vector3(-3.27,1.48,-3.678),Vector3(-2.61,2.02,-3.678),.013,PAINT,4)
+		k.bar(Vector3(-2.61,2.02,-3.678),Vector3(-1.95,1.49,-3.678),.013,PAINT,4)
+		Kit.library[key]=k.bake()
+	Kit.instance(base,key)
+	sign_text(base,Vector3(0,3.18,5.239),["АПТЕКА","МАСТЕРСКАЯ","СВЯЗЬ","ПРОДУКТЫ"][id],.245,"fff0c7")
+
 func architecture(base,floors):
 	var key="apartment"+str(floors)
 	if Kit.library.has(key): Kit.instance(base,key)
@@ -134,6 +160,7 @@ func architecture(base,floors):
 			k.box(Vector3(-2,6,-2),Vector3(.83,.19,.83),RUBBER)
 			k.box(Vector3(-2,.36,-2),Vector3(2,.72,1),"bd9261")
 		k.attach(base,Vector3.ZERO,key)
+	if floors>0: old_shops(base,floors)
 	neon(base,"porch",Vector3(0,2.72,4.45),Vector3(1,.06,.2),"87ffce")
 	lamp(base,Vector3(0,2.67,.8),"ffb75a",1.1,5)
 	shadow(base,Vector3(0,0,2),7,6)
@@ -156,7 +183,45 @@ func workshop(base):
 		m.attach(base,Vector3.ZERO,"workshop")
 	neon(base,"works",Vector3(0,3.22,4),Vector3(2.75,.08,.29),"ffcf75")
 
+func windsock(parent,offset,hue):
+	var key="cloth_"+hue
+	if not Kit.library.has(key):
+		var k=Kit.new()
+		for i in 18:
+			var x=i*.165
+			var span=.165
+			for j in 4:
+				var y=j*.275
+				var c=Color(BONE if i in [1,2] or j==1 and i<12 else hue)
+				if i==0: c=Color(GUNMETAL)
+				var a=Vector3(x,y,0)
+				var b=Vector3(x+span,y,0)
+				var d=b+Vector3.UP*.275
+				var e=a+Vector3.UP*.275
+				if i==17 and j==0: b.y+=.16
+				if i==17 and j==3: d.y-=.18
+				k.face(a,b,d,e,Vector3.BACK,c)
+		Kit.library[key]=k.bake(cloth)
+	var flag=Kit.instance(parent,key,offset)
+	flag.custom_aabb=AABB(Vector3(0,-.5,-.7),Vector3(3.1,1.9,1.4))
+	flag.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func relay_badge(parent):
+	var idx=get("towers").find(parent.position)
+	if idx<0 or idx>=4: return
+	var hue=["407c59","ca4a33","257392","cb8a27"][idx]
+	var k=Kit.new()
+	k.bar(Vector3(1.7,17.96,0),Vector3(1.7,21.62,0),.054,GUNMETAL)
+	k.box(Vector3(0,3.31,.47),Vector3(2.86,.74,.08),GUNMETAL)
+	k.box(Vector3(0,3.32,.526),Vector3(2.75,.64,.042),hue)
+	for s in [-1,1]:
+		k.box(Vector3(1.14*s,3.31,.31),Vector3(.065,1.09,.31),RUBBER)
+	k.attach(parent)
+	windsock(parent,Vector3(1.73,20.42,0),hue)
+	sign_text(parent,Vector3(0,3.34,.562),"0%d   %s"%[idx+1,get("names")[idx].to_upper()],.206,"fff1ce")
+
 func tower_art(parent):
+	relay_badge(parent)
 	if Kit.library.has("radio"): Kit.instance(parent,"radio")
 	else:
 		var k=Kit.new()
@@ -216,6 +281,7 @@ func checkpoint(p):
 		for z in [-.253,.253]:
 			neon(root,"exit",Vector3(x*2,2.33,z),Vector3(.086,2.36,.031),"80ffcd")
 		k.bar(Vector3(2*x,3.17,0),Vector3(1.33*x,3.83,0),.08,BRASS)
+	k.bar(Vector3(2.18,4.38,0),Vector3(2.18,6.21,0),.057,STEEL)
 	k.box(Vector3.UP*4,Vector3(4.42,.77,.49),RUBBER,.055)
 	k.box(Vector3.UP*4.44,Vector3(4.62,.131,.65),PAINT,.04)
 	k.box(Vector3.UP*3.61,Vector3(3.15,.11,.53),"506069")
@@ -223,6 +289,7 @@ func checkpoint(p):
 	k.attach(root)
 	for d in [-1,1]: sign_text(root,Vector3(0,4,.267*d),"ЭВАКУАЦИЯ   07",.395,"aaffe1",d<0)
 	lamp(root,Vector3.UP*3.08,"55ffb3",2.3,5.8)
+	windsock(root,Vector3(2.2,4.98,0),"d9632c")
 	fast_sign(Vector3(4.65,0,-5),false)
 	fast_sign(Vector3(-4.71,0,-108),true)
 

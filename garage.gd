@@ -60,6 +60,7 @@ func tick(d):
 	progress+=d
 	if progress<3.: return
 	var index=found.size()
+	g.relay.finish_pin(locations[near])
 	found.append(near)
 	beacons[near].hide()
 	near=-1

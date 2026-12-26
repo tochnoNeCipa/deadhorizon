@@ -44,6 +44,7 @@ func build(towers):
 			var margin=minf(absf(x)-12.,p.distance_to(Vector2(40,7))-51.)
 			margin=minf(margin,maxf(absf(x)-101.,absf(z+160.)-71.))
 			margin=minf(margin,p.distance_to(Vector2(-62,118))-16.)
+			margin=minf(margin,p.distance_to(Vector2(23,-293))-24.)
 			for t in towers: margin=minf(margin,p.distance_to(Vector2(t.x,t.z))-23.)
 			for v in villages: margin=minf(margin,p.distance_to(v)-28.)
 			h*=smoothstep(0.,100.,margin)*smoothstep(0.,88.,bank-19.)

@@ -1,7 +1,13 @@
 # Per-enemy memory. Time passes only on gameplay ticks.
 extends RefCounted
 enum { ROAM, CHECK, PURSUE, SEARCH }
-enum { IDLE, CLAW, HOWL, DASH, SLAM }
+# Keep the original action indices so old wind-ups load unchanged.
+enum { IDLE, CLAW, HOWL, DASH, SLAM, BREAKER, QUAKE }
+const CRUSH_RADIUS=3.65
+const QUAKE_RADIUS=8.5
+const RUN_WIDTH=1.77
+const RUN_SPEED=16.
+const RUN_DURATION=1.04
 var warning=""
 var identification=""
 const TITLES=["ЗАРАЖЁННЫЙ","БЕГУН","ТАРАН","","","КРИКУН","БРОНЕВИК"]
@@ -31,6 +37,13 @@ class Mind:
 	var plates=0
 	var spread=Vector3.ZERO
 	var spacing=0.
+	var quake_cd=0.
+	var flank=0.
+	var arc_time=0.
+	var probe_delay=0.
+	var clear_flank=false
+	var lean=0.
+	var tracking_interval=0.
 
 	func remember(pos,seconds,chase=false):
 		if goal.distance_squared_to(pos)>6.: path.clear()
@@ -42,7 +55,7 @@ class Mind:
 			lure_until=0.
 
 	func store(b):
-		return [b.rotation.y,mode,goal,remaining,focus,lure_until,look_yaw,rest,action,duration,swing,aim,sprint,special,limp,stun,plates]
+		return [b.rotation.y,mode,goal,remaining,focus,lure_until,look_yaw,rest,action,duration,swing,aim,sprint,special,limp,stun,plates,quake_cd,flank,arc_time]
 
 	func restore(b,a):
 		b.rotation.y=a[0]
@@ -63,6 +76,10 @@ class Mind:
 			limp=a[14]
 			stun=a[15]
 			plates=a[16]
+		if a.size()>=20:
+			quake_cd=a[17]
+			flank=a[18]
+			arc_time=a[19]
 
 var g
 var noise=0.
@@ -82,6 +99,9 @@ func spawn(b,record=[]):
 	m.remaining=randf_range(.9,2.2)
 	var actor=b.get_node("Model")
 	if actor.mode==6: m.plates=3
+	if actor.mode==0:
+		m.flank=-1. if actor.outfit%2 else 1.
+		m.arc_time=randf_range(.6,1.55)
 	if not record.is_empty(): m.restore(b,record)
 	actor.sync_plates(m.plates)
 	return m
@@ -166,8 +186,10 @@ func tick(d,run,moving):
 		m.replan-=d
 		m.rest-=d
 		m.next_scan-=d
+		m.tracking_interval+=d
 		if m.next_scan<=0. or dist<2.7:
-			sense(b,m,dist,d if dist<2.7 else .115)
+			sense(b,m,dist,minf(.30,m.tracking_interval))
+			m.tracking_interval=0.
 			m.next_scan=.11 if dist<40 else .28
 		if m.mode==PURSUE and m.sees: m.goal=g.hero.position
 		var close=Vector2(b.position.x-m.goal.x,b.position.z-m.goal.z).length()<.78
@@ -183,6 +205,11 @@ func tick(d,run,moving):
 			m.path.clear()
 		elif m.remaining<=0. and m.mode in [ROAM,SEARCH]:
 			m.mode=ROAM
+			if m.flank!=0.:
+				m.arc_time=randf_range(.6,1.55)
+				m.lean=0.
+				m.clear_flank=false
+				m.probe_delay=0.
 			m.remaining=randf_range(5.,9.)
 			m.goal=b.position+Vector3.FORWARD.rotated(Vector3.UP,randf()*TAU)*randf_range(2.,6.)
 			m.path.clear()
@@ -220,23 +247,71 @@ func begin(b,m,action,time):
 	var actor=b.get_node("Model")
 	actor.side=1-actor.side
 
+func phase(b):
+	var hp=g.foes[b]
+	return 3 if hp<=12 else (2 if hp<=25 else 1)
+
+func boss_state(m):
+	if m.stun>0.: return "УЯЗВИМ"
+	if m.sprint>0. or m.action==BREAKER: return "РАЗГОН"
+	if m.action==QUAKE: return "ВОЛНА"
+	if m.action==SLAM: return "ЗАМАХ"
+	return "ОХОТА"
+
+func boss_caption():
+	var b=g.boss
+	if not g.foes.has(b): return ""
+	return "ТАРАН %s   /   %d ОЗ   •   %s"%[["I","II","III"][phase(b)-1],g.foes[b],boss_state(b.get_meta("mind"))]
+
+func boss_damage(b,damage,head):
+	var m=b.get_meta("mind")
+	# Vents open during recovery. A headshot always bypasses the raised guard.
+	if m.stun>0.: return damage+(2 if head else 1)
+	if not head and (m.swing>0. or m.sprint>0.): return maxi(1,ceili(damage*.5))
+	return damage
+
+func boss_cue(b,m,actor):
+	var tell=actor.tell
+	if m.swing>0.:
+		if m.action!=tell.last_action:
+			tell.prepare(g.land,b.position,m.action,m.aim,
+				QUAKE_RADIUS if m.action==QUAKE else CRUSH_RADIUS,
+				RUN_WIDTH if m.action==BREAKER else 0.)
+		tell.progress(1.-m.swing/m.duration,m.action==QUAKE)
+	elif m.sprint<=0.: tell.clear()
+	actor.heat(phase(b),m.stun>0.,m.swing>0. or m.sprint>0.)
+
+func ground_hit(b,range_m):
+	var actor=b.get_node("Model")
+	actor.thump()
+	if g.quality<=0: return
+	for i in 10:
+		var d=Vector3.RIGHT.rotated(Vector3.UP,i*TAU/10.)
+		g.sparks.bit(g.sparks.chip,g.land.snap(b.position+d*range_m)+Vector3.UP*.12,
+			d*2.1+Vector3.UP*1.87,.082,Vector3(3,8,5),.52)
+
 func warn(b,m):
 	if m.swing>=warning_time: return
 	warning_time=m.swing
 	warning_total=m.duration
-	warning=["","ЗАМАХ","КРИКУН   /   СБЕЙ КРИК","РЫВОК   /   В СТОРОНУ","ТАРАН   /   ОТОЙДИ"][m.action]
+	warning=["","ЗАМАХ","КРИКУН   /   СБЕЙ КРИК","РЫВОК   /   В СТОРОНУ","ТАРАН   /   ОТОЙДИ",
+		"РАЗГОН   /   Z ВБОК","ВОЛНА   /   ПРЫГАЙ"][m.action]
+	if g.driving and m.action in [BREAKER,QUAKE]: warning="ТАРАН   /   УЕЗЖАЙ"
 	var rel=g.hero.to_local(b.position)
 	warning_direction=atan2(rel.x,-rel.z)
 
 func strike(b,m,reach,power,cone):
 	var diff=g.hero.position-b.position
-	if g.hurt>0. or diff.length()>reach: return
+	if g.hurt>0. or g.grace>0.: return false
+	if b==g.boss: diff.y=0.
+	if diff.length()>reach: return false
 	diff.y=0.
-	if m.aim.dot(diff.normalized())<cone: return
-	if not clear_line(b.position+Vector3.UP*1.17,g.cam.global_position): return
-	g.hp-=power*(1.-.1*g.perks[0])
+	if cone>-1. and m.aim.dot(diff.normalized())<cone: return false
+	if not clear_line(b.position+Vector3.UP*1.17,g.cam.global_position): return false
+	g.hp-=power*(1.-.1*g.perks[0])*g.damage_scale()
 	g.hurt=.85
 	g.say("Удар Тарана" if b==g.boss else "Атака заражённого")
+	return true
 
 func resolve(b,m,actor):
 	match m.action:
@@ -252,9 +327,22 @@ func resolve(b,m,actor):
 		DASH:
 			m.sprint=.52
 			m.special=5.5
+		BREAKER:
+			m.sprint=RUN_DURATION
+			m.special=4.8 if phase(b)<3 else 3.85
+		QUAKE:
+			# Dismounted players can clear the wave by jumping onto higher ground.
+			var airborne=not g.driving and g.hero.position.y-g.land.height(g.hero.position)>.28
+			if not airborne: strike(b,m,QUAKE_RADIUS,19,-1.)
+			m.stun=1.48
+			m.rest=m.stun+.3
+			m.quake_cd=7.4 if phase(b)==2 else 5.25
+			ground_hit(b,QUAKE_RADIUS)
 		SLAM:
-			strike(b,m,3.65,28,-1.)
-			m.rest=1.22
+			var connected=strike(b,m,CRUSH_RADIUS,28,-1.)
+			m.stun=.82 if connected else 1.58
+			m.rest=m.stun+.27
+			ground_hit(b,1.3)
 		CLAW:
 			strike(b,m,1.97,16 if actor.mode==6 else 12,.38)
 			m.rest=.72
@@ -275,19 +363,45 @@ func separate(b,m,d):
 			m.spread+=away.normalized()*(1.-sqrt(sq)/1.7)
 	m.spread=m.spread.limit_length(.8)
 
+# Feed one side of a pack around the player's shoulders, then commit to
+# the attack. Do not detour lone infected or override obstacle avoidance.
+func encircle(b,m,d,dist,dir):
+	if dist<3.1 or dist>13. or m.limp>0. or m.arc_time<=0.: return dir
+	if m.probe_delay<=0.:
+		m.probe_delay=.3
+		m.clear_flank=false
+		for other in g.foes:
+			if other==b or other.position.distance_squared_to(b.position)>=25.: continue
+			if other.get_meta("mind").mode!=PURSUE: continue
+			var wing=dir.cross(Vector3.UP)*m.flank
+			var chest=b.position+Vector3.UP
+			m.clear_flank=clear_line(chest,chest+wing*2.+dir)
+			break
+	m.lean=move_toward(m.lean,.81 if m.clear_flank else 0.,d*3.1)
+	if m.lean>0.: m.arc_time=maxf(0.,m.arc_time-d)
+	return dir+dir.cross(Vector3.UP)*m.flank*minf(m.lean,m.arc_time*2.)
+
 func step(b,m,d,dist,close):
 	var giant=b==g.boss
 	var actor=b.get_node("Model")
 	var runner=actor.mode==1
 	m.special=maxf(0.,m.special-d)
+	m.quake_cd=maxf(0.,m.quake_cd-d)
+	m.probe_delay=maxf(0.,m.probe_delay-d)
 	m.limp=maxf(0.,m.limp-d)
 	m.stun=maxf(0.,m.stun-d)
 	var targeting=m.mode==PURSUE and m.sees
 	var can_strike=targeting and dist<(3.1 if giant else 1.82)
-	if targeting and m.rest<=0. and m.swing<=0. and m.sprint<=0. and actor.flinch<.6 and m.stun<=0.:
-		if can_strike:
-			if giant: begin(b,m,SLAM,.9)
-			else: begin(b,m,CLAW,.32 if runner else (.63 if actor.mode==6 else .47))
+	if targeting and m.rest<=0. and m.swing<=0. and m.sprint<=0. and (giant or actor.flinch<.6) and m.stun<=0.:
+		if giant:
+			var stage=phase(b)
+			if stage>=2 and m.quake_cd<=0. and dist<QUAKE_RADIUS and (stage==3 or dist>3.2):
+				begin(b,m,QUAKE,1.17 if stage==2 else .97)
+			elif can_strike: begin(b,m,SLAM,.9 if stage<3 else .73)
+			elif m.special<=0. and dist>=5. and dist<=15.5:
+				begin(b,m,BREAKER,1.03 if stage<3 else .82)
+		elif can_strike:
+			begin(b,m,CLAW,.32 if runner else (.63 if actor.mode==6 else .47))
 		elif actor.mode==5 and m.special<=0. and dist<22.:
 			begin(b,m,HOWL,1.35)
 		elif runner and m.special<=0. and m.limp<=0. and dist>=4. and dist<=8.:
@@ -302,12 +416,13 @@ func step(b,m,d,dist,close):
 	if m.mode==PURSUE:
 		speed=5.4 if runner else 2.3+.33*g.fixed.size()
 	elif m.mode==CHECK and runner: speed=3.4
+	if giant and m.mode==PURSUE: speed=3.52+.48*(phase(b)-1)
 	if actor.mode==6: speed*=.8
 	if m.limp>0.: speed*=.38
 	var rushing=m.sprint>0.
 	if rushing:
 		dir=m.aim
-		speed=13.
+		speed=RUN_SPEED if giant else 13.
 		m.sprint=maxf(0.,m.sprint-d)
 	elif m.swing>0. or m.stun>0.:
 		speed=0.
@@ -327,19 +442,33 @@ func step(b,m,d,dist,close):
 			dir.y=0.
 		elif targeting and dist>2.2 and dist<15. and not giant:
 			separate(b,m,d)
-			dir=dir.normalized()+m.spread
-	if not rushing and m.swing<=0. and m.mode!=SEARCH and dir.length_squared()>.005:
+			dir=dir.normalized()
+			if actor.mode==0: dir=encircle(b,m,d,dist,dir)
+			dir+=m.spread
+	if not rushing and m.swing<=0. and m.stun<=0. and m.mode!=SEARCH and dir.length_squared()>.005:
 		b.rotation.y=lerp_angle(b.rotation.y,atan2(-dir.x,-dir.z),minf(1.,d*9.))
-	b.velocity=dir.normalized()*speed*(1.-actor.flinch*.7)+Vector3.DOWN*3.
+	var drag=1. if giant else 1.-actor.flinch*.7
+	b.velocity=dir.normalized()*speed*drag+Vector3.DOWN*3.
 	b.move_and_slide()
 	if rushing:
-		var contact=b.position.distance_to(g.hero.position)<=1.55
-		if contact: strike(b,m,1.55,15,.1)
+		var lane=RUN_WIDTH if giant else 1.55
+		var contact=b.position.distance_to(g.hero.position)<=lane
+		if giant and g.driving and b.is_on_wall():
+			for i in b.get_slide_collision_count():
+				if b.get_slide_collision(i).get_collider()==g.car:
+					contact=true
+					lane=3.6
+		if contact: strike(b,m,lane,23 if giant else 15,.1)
 		if contact or b.is_on_wall() or m.sprint<=0.:
 			m.sprint=0.
-			m.rest=1.1
 			m.stun=.62
+			m.rest=1.1
+			if giant:
+				m.stun=.85 if contact else (2.2 if b.is_on_wall() else 1.67)
+				m.rest=m.stun+.27
+				ground_hit(b,.72)
 			actor.attack()
+	if giant: boss_cue(b,m,actor)
 	actor.pose(m.action,1.-m.swing/maxf(.01,m.duration),rushing,m.limp>0.,m.stun>0.)
 	actor.attention(d,2 if m.mode==PURSUE else (0 if m.mode==ROAM else 1))
 	actor.animate(d,b.get_real_velocity().length(),dist if m.mode==PURSUE else 12.)
@@ -355,6 +484,7 @@ func identify(aiming):
 	var actor=b.get_node("Model")
 	var m=b.get_meta("mind")
 	identification=TITLES[actor.mode]
-	if m.limp>0.: identification+="   /   ХРОМАЕТ"
+	if b==g.boss: identification+="   /   "+boss_state(m)
+	elif m.limp>0.: identification+="   /   ХРОМАЕТ"
 	elif actor.mode==6: identification+="   /   БРОНЯ  %d"%m.plates
 	elif m.action==HOWL: identification+="   /   СБЕЙ КРИК"

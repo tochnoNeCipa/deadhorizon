@@ -2,7 +2,17 @@ extends "res://world.gd"
 
 var evac=preload("res://art/lifeline.gd").new()
 var sos=preload("res://rescue.gd").new()
-const SAVE="user://run20.dat"
+var profiles=preload("res://profiles.gd").new()
+var arsenal=preload("res://arsenal.gd").new()
+var relay=preload("res://campaign.gd").new()
+var journal=preload("res://journal.gd").new()
+var tuner=preload("res://tuner.gd").new()
+var volume=80
+var fullscreen=false
+var sensitivity=100
+var limit_fps=0
+var tips=true
+const V20="user://run20.dat"
 const V19="user://run19.dat"
 const V18="user://run18.dat"
 const V17="user://run17.dat"
@@ -49,19 +59,23 @@ var upgrades
 var counts=[]
 var hud=CanvasLayer.new()
 var ui
-var buttons=[]
 var hint
 var menu
-var title
 var radar
 var lamps=[]
 var foes={}
 var walls=[]
 var state="start"
 var photo=false
+func damage_scale():
+	return [.65,1.,1.3][profiles.level]
+
 func current_save():
-	for path in [SAVE,V19,V18,V17,V16,V15,V14,V13,V12,V11,V10,V9,V8,V7,V5,PREVIOUS,LEGACY]:
-		if FileAccess.file_exists(path): return path
+	return profiles.current(profiles.slot)
+
+func old_save():
+	for path in [V20,V19,V18,V17,V16,V15,V14,V13,V12,V11,V10,V9,V8,V7,V5,PREVIOUS,LEGACY]:
+		if not profiles.load_data(path).is_empty(): return path
 	return ""
 
 var hp=100.0
@@ -77,6 +91,7 @@ var fixed=[]
 var clock=0.0
 var cooldown=0.0
 var hurt=0.0
+var grace=0.0
 var sidestep=0.
 var step_lock=0.
 var evade_dir=Vector3.ZERO
@@ -100,7 +115,7 @@ func label(parent,p,size_,color="f3f4df"):
 	parent.add_child(l)
 	l.position=p
 	l.add_theme_font_size_override("font_size",size_)
-	if parent==page or (menu!=null and (parent==menu or parent.get_parent()==menu)):
+	if parent==page or parent==pack or tiles.has(parent):
 		var extra=l.get_line_height()-ceili(size_*1.4)
 		if extra>0:
 			var compact=FontVariation.new()
@@ -217,17 +232,19 @@ func _ready():
 	radar.scale=Vector2(.867,.867)
 	radar.clip_contents=true
 	radar.draw.connect(draw_map)
-	menu=panel(hud,Vector2.ZERO,Vector2(1280,720),"05141d62")
-	menu.material=ShaderMaterial.new()
-	menu.material.shader=preload("res://art/menu.gdshader")
-	var badge=preload("res://art/badge.gd").new()
-	menu.add_child(badge)
-	badge.position=Vector2(57,34)
-	label(menu,Vector2(1049,656),15,"fff2bc").text="АЛЬФА    /    0.20"
-	title=label(menu,Vector2(59,254),16)
-	create_buttons()
+	profiles.setup(old_save())
+	menu=preload("res://lobby.gd").new()
+	menu.g=self
+	hud.add_child(menu)
 	pack=panel(hud,Vector2.ZERO,Vector2(1280,720),"101228f5")
 	label(pack,Vector2(60,53),38).text="СНАРЯЖЕНИЕ"
+	var work=Button.new()
+	pack.add_child(work)
+	work.position=Vector2(493,54)
+	work.size=Vector2(328,52)
+	work.focus_mode=Control.FOCUS_NONE
+	work.text="P     Оружейная мастерская"
+	work.pressed.connect(open_arsenal)
 	label(pack,Vector2(981,72),16,"92b4be").text="Tab   /   Esc         Вернуться в игру"
 	label(pack,Vector2(60,133),15,mint).text="ЗАПАСЫ     /     Нажми на карточку для использования"
 	label(pack,Vector2(60,301),15,"ffb668").text="ОРУЖИЕ     /     X    Осмотр в игре"
@@ -259,6 +276,10 @@ func _ready():
 	label(pack,Vector2(60,643),16,"9baeb9").text="Боезапас в рюкзаке даёт 20 патронов за 2 детали. С арбалетом в руках C создаёт 4 болта за 1 деталь."
 	settlement()
 	sos.setup(self)
+	relay.setup(self)
+	for screen in [arsenal,journal,tuner]:
+		screen.g=self
+		hud.add_child(screen)
 	add_child(evac)
 	presentation()
 	menu_camera()
@@ -291,21 +312,60 @@ func set_mode(mode):
 	if mode=="pack": refresh_pack()
 	for player in [motor,wind,boots,sfx,click,thunder,sos.whir,evac.engine]: player.stream_paused=mode!="play"
 	if mode=="win": evac.engine.stream_paused=false
-	menu.visible=mode not in ["play","pack","atlas","shop"]
 	for node in hud.get_children():
-		if node!=menu: node.visible=mode=="play"
+		node.visible=mode=="play" and (node==ui or node==radar)
+	menu.visible=mode in ["start","pause","dead","win"]
 	page.visible=mode in ["shop","atlas"]
 	pack.visible=mode=="pack"
+	arsenal.visible=mode=="arsenal"
+	journal.visible=mode=="journal"
+	tuner.visible=mode=="tuner"
 	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if mode=="play" else Input.MOUSE_MODE_VISIBLE
-	var msg="Запусти четыре вышки и вернись к воротам.\nМира ждёт тебя в лагере к востоку от дороги."
-	if mode=="pause": msg="ПАУЗА    /    F5   сохранить игру"
-	if mode=="dead": msg="СВЯЗЬ ПОТЕРЯНА\nУничтожено заражённых  %d"%kills
-	if mode=="win": msg="ЭВАКУАЦИЯ УСПЕШНА     /     SOS  %d из 3\n%d сек.     •     %d заражённых"%[sos.crew.size(),clock,kills]
-	title.text=msg
-	buttons[0].text="    ESC      Продолжить" if mode=="pause" else "    ENTER      Новая игра"
-	buttons[1].disabled=current_save().is_empty()
+	if menu.visible: menu.open()
 	gun.visible=mode=="play" and not driving and not photo
 	rain.visible=mode=="play" and rain.emitting
+
+func open_arsenal():
+	if loading>0. or field.primed:
+		if state=="pack": set_mode("play")
+		say("Сначала закончи действие")
+		return
+	var before=state
+	set_mode("arsenal")
+	arsenal.enter(before)
+
+func load_slot(i):
+	if profiles.current(i)=="":
+		if state=="play": say("В этом слоте нет сохранения")
+		return
+	get_tree().set_meta("next_slot",i)
+	leave_scene("resume_run")
+
+func begin_run():
+	profiles.slot=get_tree().get_meta("next_slot",0)
+	profiles.level=get_tree().get_meta("next_level",1)
+	get_tree().remove_meta("next_slot")
+	get_tree().remove_meta("next_level")
+	if profiles.level==0:
+		scrap+=5
+		rounds+=25
+		meds+=2
+	elif profiles.level==2:
+		meals=1
+		meds=1
+	set_mode("play")
+	relay.welcome()
+	save_run(false)
+
+func free_roam():
+	evac.hide()
+	evac.engine.stop()
+	evac.touchdown=0.
+	defense=-1.
+	wave=20.
+	grace=3.
+	set_mode("play")
+	say("Свободная игра    /    Задания доступны в журнале")
 
 func quit_game():
 	leave_scene()
@@ -315,19 +375,23 @@ func leave_scene(next_run=""):
 	state="closing"
 	set_process_input(false)
 	menu.mouse_filter=Control.MOUSE_FILTER_STOP
-	for btn in buttons: btn.disabled=true
+	var players=[motor,wind,boots,sfx,click,raid.alarm,field.ping,thunder,sos.whir,evac.engine]
 	for b in foes:
 		var voice=b.get_node("Model").voice
-		if voice: voice.stop()
-	# Give newly started voices a mix cycle on an immediate quit after loading.
-	if evac.engine.playing or sos.whir.playing or thunder.playing or motor.playing or wind.playing or boots.playing or click.playing or sfx.playing or raid.alarm.playing or field.ping.playing:
-		await get_tree().create_timer(.38,true,false,true).timeout
-	# Let the audio mixer release its active voices before tearing down the tree.
-	for player in [motor,wind,boots,sfx,click,raid.alarm,field.ping,thunder,sos.whir,evac.engine]:
+		if voice: players.append(voice)
+	var active=false
+	for player in players:
+		if player.playing or player.stream_paused: active=true
 		player.stream_paused=false
-		player.stop()
-		player.stream=null
-	await get_tree().create_timer(.35,true,false,true).timeout
+	# Mixer buffer size depends on the output device. Let queued play and stop
+	# commands reach the audio thread before releasing the looping samples.
+	var mix_period=clampf(AudioServer.get_time_since_last_mix()+AudioServer.get_time_to_next_mix(),.01,.12)
+	if active: await get_tree().create_timer(mix_period*2.,true,false,true).timeout
+	for player in players:
+		if is_instance_valid(player): player.stop()
+	if active: await get_tree().create_timer(mix_period*7.,true,false,true).timeout
+	for player in players:
+		if is_instance_valid(player): player.stream=null
 	if next_run.is_empty():
 		get_tree().quit()
 	else:
@@ -341,6 +405,7 @@ func _notification(what):
 		set_mode("pause")
 
 func _input(e):
+	if state=="closing": return
 	if state=="play" and fort.kind>=0 and e is InputEventMouseButton and e.pressed:
 		match e.button_index:
 			MOUSE_BUTTON_LEFT:
@@ -351,8 +416,8 @@ func _input(e):
 		return
 	if state=="play" and not driving and e is InputEventMouseMotion:
 		gun.look(e.relative)
-		hero.rotate_y(-e.relative.x*.0024)
-		cam.rotation.x=clampf(cam.rotation.x-e.relative.y*.0024,-1.45,1.45)
+		hero.rotate_y(-e.relative.x*.0024*sensitivity*.01)
+		cam.rotation.x=clampf(cam.rotation.x-e.relative.y*.0024*sensitivity*.01,-1.45,1.45)
 	if not e is InputEventKey or e.echo: return
 	if not e.pressed:
 		if e.physical_keycode==KEY_Q and field.primed:
@@ -363,13 +428,33 @@ func _input(e):
 	if key==KEY_F4 and state!="closing":
 		if quality>0: ink_enabled=not ink_enabled
 		apply_options()
-		if state=="play": say(ink_label.text)
+		if state=="play": say("Обводка    /    "+("Вкл" if print_layer.visible else "Выкл"))
 		return
 	if menu.visible and key in [KEY_F6,KEY_F7,KEY_F8]:
 		if key==KEY_F6: quality=(quality+1)%3
 		elif key==KEY_F7: sound_on=not sound_on
 		else: gun.reduced=not gun.reduced
 		apply_options()
+		return
+	if key==KEY_F11:
+		fullscreen=not fullscreen
+		apply_options()
+		return
+	if state=="arsenal":
+		arsenal.command(key)
+		return
+	if state=="journal":
+		journal.command(key)
+		return
+	if state=="tuner":
+		tuner.command(key)
+		return
+	if state=="play" and (key==KEY_F1 or (key==KEY_L and fort.focus==null)) and fort.kind<0 and not field.primed:
+		set_mode("journal")
+		journal.open()
+		return
+	if state in ["play","pack"] and key==KEY_P and not driving and fort.kind<0:
+		open_arsenal()
 		return
 	if state in ["atlas","play"] and key==KEY_I:
 		sos.route()
@@ -435,22 +520,14 @@ func _input(e):
 			state="pack"
 			refresh_pack()
 		return
-	if key==KEY_F9:
-		if not current_save().is_empty():
-			leave_scene("resume_run")
-		else: title.text+="\nСохранения пока нет."
+	if key==KEY_F9 and (state=="play" or menu.section=="home"):
+		load_slot(profiles.slot)
 		return
 	if key==KEY_F5 and state in ["play","pause"]:
 		save_run()
 		return
 	if state!="play":
-		if key==KEY_Q: quit_game()
-		if key==KEY_ESCAPE and state=="pause": set_mode("play")
-		if key==KEY_ENTER:
-			if state=="pause": return
-			if state=="start": set_mode("play")
-			else:
-				leave_scene("new_run")
+		menu.command(key)
 		return
 	if not driving and not field.primed and fort.command(key): return
 	if key==KEY_Q and not driving:
@@ -465,6 +542,7 @@ func _input(e):
 	if key==KEY_6:
 		sos.launch()
 		return
+	if key==KEY_E and not driving and relay.use(): return
 	if key==KEY_E and sos.use(): return
 	if raid.command(key): return
 	if key==KEY_Z and not driving:
@@ -540,7 +618,7 @@ func reload_weapon():
 		mag=1
 		cock_delay=0.
 	else:
-		var amount=mini([12,6,30,5][weapon]-mag,rounds)
+		var amount=mini(arsenal.capacity(weapon)-mag,rounds)
 		if amount<=0: return
 		mag+=amount
 		rounds-=amount
@@ -549,7 +627,7 @@ func reload_weapon():
 
 func reload_seconds():
 	if weapon==4: return .79 if supplies.rank()==3 else 1.26
-	return 1.
+	return arsenal.reload_time(weapon)
 
 func say(msg):
 	toast=msg
@@ -570,8 +648,10 @@ func interact():
 	if mission_action(): return
 	if target==null: return
 	if target==home:
-		if defense<0:
+		if defense<0 and not profiles.completed:
+			save_run(false)
 			defense=25 if stage==4 else 40
+			relay.support()
 			enemy(home+Vector3(0,0,-27),38,false,true)
 			wave=0
 	elif target in towers:
@@ -588,7 +668,8 @@ func interact():
 						var kind=CALLER if j==1 else (GUARD if j==2 and fixed.size()>1 else 0)
 						enemy(spot,2 if j==0 else (5 if kind==GUARD else 3),j==0,false,[],kind).remember(target,14.)
 						break
-			save_run()
+			relay.tower(i)
+			save_run(false)
 	elif items.has(target):
 		taken[target]=true
 		items[target].queue_free()
@@ -639,7 +720,7 @@ func shoot(melee):
 	if not melee:
 		mag-=1
 		kick=1.0
-	cooldown=.46 if melee else [.19,.81,.087,1.05,.21][weapon]
+	cooldown=.46 if melee else arsenal.delay(weapon)
 	gun.shoot(melee)
 	if weapon==4 and not melee:
 		field.launch(false)
@@ -650,11 +731,11 @@ func shoot(melee):
 		click.play()
 		return
 	if not melee: sparks.eject(cam)
-	hunt.sound(hero.position,4. if melee else [42.,64.,56.,74.][weapon])
+	hunt.sound(hero.position,4. if melee else arsenal.noise(weapon))
 	var sound=Sound.cue(4 if melee else weapon)
 	if sfx.stream!=sound: sfx.stream=sound
 	sfx.pitch_scale=randf_range(.95,1.05)
-	sfx.volume_db=-10 if melee else -6
+	sfx.volume_db=-10 if melee else (-15 if arsenal.silent(weapon) else -6)
 	if shotgun and not melee: bolt_delay=.28
 	sfx.play()
 	var start=cam.global_position
@@ -663,8 +744,8 @@ func shoot(melee):
 		var direction=-cam.global_basis.z
 		if i>0:
 			var angle=i*TAU/7
-			direction+=cam.global_basis*Vector3(cos(angle),sin(angle),0)*.075
-		var reach=3 if melee else [100,23,110,180][weapon]
+			direction+=cam.global_basis*Vector3(cos(angle),sin(angle),0)*arsenal.spread()
+		var reach=3 if melee else arsenal.reach(weapon)
 		var ray=PhysicsRayQueryParameters3D.create(start,start+direction*reach,27,[hero.get_rid()])
 		var hit=get_world_3d().direct_space_state.intersect_ray(ray)
 		if hit and i<3 and quality>0: sparks.impact(hit.position,hit.normal,foes.has(hit.collider))
@@ -697,6 +778,8 @@ func impact(hit,source,melee):
 			if source==3 and not melee: damage+=6
 			if source==6: damage+=1
 			if source==4 and not melee: damage+=2
+			if source<4 and not melee: damage+=arsenal.bonus(source,head)
+			if b==boss: damage=hunt.boss_damage(b,damage,head)
 			if source<5 and b!=boss:
 				var front=(-b.basis.z).dot((hero.position-b.position).normalized())>.32
 				if mind.plates>0 and front and height>.91 and not head:
@@ -793,12 +876,14 @@ func _physics_process(d):
 		env.sky.sky_material.set_shader_parameter("hours",intro_time)
 	if get_tree().has_meta("resume_run"):
 		get_tree().remove_meta("resume_run")
+		profiles.slot=get_tree().get_meta("next_slot",profiles.slot)
+		get_tree().remove_meta("next_slot")
 		restore()
 		# Let the physics server sync restored transforms before moving projectiles.
 		return
 	if get_tree().has_meta("new_run"):
 		get_tree().remove_meta("new_run")
-		set_mode("play")
+		begin_run()
 	if state!="play": return
 	clock+=d
 	step_lock=maxf(0.,step_lock-d)
@@ -810,9 +895,10 @@ func _physics_process(d):
 	ttl-=d
 	cooldown-=d
 	hurt-=d
+	grace=maxf(0.,grace-d)
 	wave-=d
 	sky()
-	food=maxf(0,food-d*.42)
+	food=maxf(0,food-d*[.26,.42,.53][profiles.level])
 	if food==0: hp-=d*2
 	var move=hero.basis*Vector3(down(KEY_D)-down(KEY_A),0,down(KEY_S)-down(KEY_W)).normalized()
 	if energy<=1: exhausted=true
@@ -862,8 +948,8 @@ func _physics_process(d):
 	if fort.kind<0 and sidestep<=0. and cooldown<=0 and loading<=0. and not driving and not field.primed and not wait_release:
 		if weapon<3 and secondary: shoot(true)
 		elif Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): shoot(false)
-	if wave<=0 and foes.size()<25:
-		wave=1.7 if defense>=0 else 8-fixed.size()
+	if wave<=0 and foes.size()<[19,25,30][profiles.level] and (defense>=0 or p.distance_to(CAMP)>15.):
+		wave=(1.7 if defense>=0 else 8-fixed.size())*[1.35,1.,.82][profiles.level]
 		var roll=randf()
 		var fast=roll<.23
 		var variant=0
@@ -881,6 +967,7 @@ func _physics_process(d):
 	sos.tick(d)
 	hunt.tick(d,run,move.length()>0)
 	hunt.identify(zoom or bow_aim)
+	relay.tick(d)
 	if hp<=0:
 		set_mode("dead")
 		return
@@ -904,8 +991,16 @@ func _physics_process(d):
 			goal="Оборона  %d с"%ceili(defense) if nearest<18 else "Вернись к воротам"
 			evac.fly(self,d)
 			if defense==0 and nearest<18 and not foes.has(boss):
+				profiles.completed=true
+				relay.finish_pin(home)
+				relay.finish()
+				defense=-1.
+				save_run(false)
+				sos.flyer.hide()
 				set_mode("win")
 				return
+		elif profiles.completed:
+			goal="Свободная игра"
 		elif nearest<5:
 			target=home
 			prompt="E    Вызвать спасателей"
@@ -915,7 +1010,7 @@ func _physics_process(d):
 				target=pos
 				prompt="E    Забрать припасы"
 				break
-	boss_bar.text="ТАРАН   %d / 38"%foes[boss] if foes.has(boss) else ""
+	boss_bar.text=hunt.boss_caption()
 	if defense==0 and nearest<18 and foes.has(boss): goal="Убей Тарана"
 	var distance=p.distance_to(car.position)
 	rain.emitting=env.fog_density>.031 and (driving or get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p+Vector3.UP*2,p+Vector3.UP*7,1,[hero.get_rid()])).is_empty())
@@ -938,27 +1033,28 @@ func _physics_process(d):
 	if supplies.near>=0 and not driving: hint.text="E    Открыть груз    /    "+supplies.PARTS[supplies.rank()]
 	if fort.kind>=0 or (fort.focus!=null and ttl<=0.): hint.text=fort.hint()
 	if field.primed: hint.text="Отпусти Q    Бросить за 1 деталь       Esc    Отмена"
+	if not driving and fort.kind<0 and not field.primed and ttl<=0.:
+		var local=relay.prompt()
+		if local!="": hint.text=local
 	effects(d,move.length()>0,run)
-	ui.objective="%s    /    %d м"%[goal,nearest]
+	ui.objective=goal if profiles.completed else "%s    /    %d м"%[goal,nearest]
 	ui.queue_redraw()
 	radar.queue_redraw()
 
 func save_run(notify=true):
-	var f=FileAccess.open(SAVE,FileAccess.WRITE)
-	if not f:
-		say("Ошибка записи")
-		return
+	if hp<=0.: return
 	var structures=fort.store()
 	var zombies=[]
 	for b in foes: zombies.append([b.position,foes[b],runners.has(b),b==boss,b.get_meta("mind").store(b),b.get_node("Model").mode,b.get_node("Model").outfit])
 	clips[weapon]=mag
-	var gear={"step_lock":step_lock,"rescue":sos.store(),"raid":raid.store(),"garage":[garage.found,garage.charge,garage.depleted],"rammed":rammed,"stops":map_view.stops,"roads":map_view.nav.roads,"pin":map_view.pin,"pin_name":map_view.name_pin,"bolts":bolts,"cargo":supplies.store(),"field":field.store(),"chase":rover.chase,"loading":loading,"cock":cock_delay,"cooldown":cooldown}
+	var gear={"level":profiles.level,"completed":profiles.completed,"relay":relay.store(),"arsenal":arsenal.store(),"step_lock":step_lock,"rescue":sos.store(),"raid":raid.store(),"garage":[garage.found,garage.charge,garage.depleted],"rammed":rammed,"stops":map_view.stops,"roads":map_view.nav.roads,"pin":map_view.pin,"pin_name":map_view.name_pin,"bolts":bolts,"cargo":supplies.store(),"field":field.store(),"chase":rover.chase,"loading":loading,"cock":cock_delay,"cooldown":cooldown}
 	var extra=[weapon,clips,car.transform,fuel,driving,cabins,stage,upload,tokens,perks,pulse,broken,gear]
-	f.store_var([hero.position,hero.rotation.y,cam.rotation.x,hp,energy,food,scrap,meds,meals,rounds,mag,kills,fixed,clock,taken,defense,structures,zombies,shotgun,spare_mag,light.visible,extra])
-	if notify: say("Сохранено")
+	var ok=profiles.write([hero.position,hero.rotation.y,cam.rotation.x,hp,energy,food,scrap,meds,meals,rounds,mag,kills,fixed,clock,taken,defense,structures,zombies,shotgun,spare_mag,light.visible,extra])
+	var info="Сохранено    /    Слот %d"%(profiles.slot+1) if ok else "Ошибка записи"
+	if notify or not ok: say(info)
 	if state=="pause":
-		title.text="ПАУЗА    /    Игра сохранена"
-		buttons[1].disabled=false
+		menu.open()
+		menu.note=info
 
 # Old saves can now sit inside a tree or a newly placed building.
 func safe_start(body,extent):
@@ -980,12 +1076,12 @@ func safe_start(body,extent):
 func restore():
 	var path=current_save()
 	if path.is_empty(): return
-	var file=FileAccess.open(path,FileAccess.READ)
-	if not file: return
-	var a=file.get_var()
-	if not a is Array or a.size() not in [18,21,22]: return
+	var a=profiles.load_data(path)
+	if a.is_empty(): return
+	profiles.remember()
+	var old=path==profiles.legacy
 	hero.position=a[0]
-	if path not in [SAVE,V19,V18,V17,V16,V15,V14]: hero.position=land.snap(hero.position)
+	if old and path not in [V20,V19,V18,V17,V16,V15,V14]: hero.position=land.snap(hero.position)
 	if a.size()<22 or a[21].size()==6:
 		if absf(hero.position.x-64)<23 and absf(hero.position.z-14)<10:
 			hero.position=Vector3(64,0,5)
@@ -1054,6 +1150,10 @@ func restore():
 	equip(weapon)
 	if a.size()==22 and a[21].size()>=13:
 		var gear=a[21][12]
+		profiles.level=gear.get("level",1)
+		profiles.completed=gear.get("completed",false)
+		if profiles.completed: grace=2.
+		arsenal.restore(gear.get("arsenal",[]))
 		step_lock=gear.get("step_lock",0.)
 		if gear.has("rescue"): sos.restore(gear.rescue)
 		if gear.has("raid"): raid.restore(gear.raid)
@@ -1070,15 +1170,22 @@ func restore():
 		loading=gear.loading
 		cock_delay=gear.cock
 		cooldown=gear.cooldown
+		relay.restore(gear.get("relay",{}))
+	# A previous run may be inside the archive, behind its new locked door.
+	if old:
+		for body in [car,hero]:
+			var local=body.position-relay.BASE
+			if absf(local.x)<6. and local.z>=-10.5 and local.z<=.5:
+				body.position=land.snap(relay.BASE+Vector3(0,0,11 if body==car else 6))
 	stream(hero.position)
-	var new_obstacle=false
-	if path!=SAVE:
+	var new_obstacle=old and (hero.position.distance_to(relay.BASE)<23. or car.position.distance_to(relay.BASE)<23.)
+	if old and path!=V20:
 		for site in sos.sites:
 			if site.distance_to(hero.position)<5. or site.distance_to(car.position)<6.: new_obstacle=true
 	if path==V15:
 		for site in raid.sites:
 			if site.distance_to(hero.position)<2. or site.distance_to(car.position)<4.: new_obstacle=true
-	if path not in [SAVE,V19,V18,V17,V16,V15] or new_obstacle:
+	if (old and path not in [V20,V19,V18,V17,V16,V15]) or new_obstacle:
 		if not driving: safe_start(hero,Vector3(.96,1.8,.96))
 		if hero.position.distance_to(car.position)>112: stream(car.position)
 		safe_start(car,Vector3(2.1,1.65,4.1))
@@ -1092,6 +1199,8 @@ func restore():
 			items[pos].queue_free()
 			items.erase(pos)
 	set_mode("play")
+	if old: say("Перенесено из старой версии    /    F5 для записи")
+	elif path.ends_with(".bak"): say("Загружена резервная копия")
 
 func refresh_pack():
 	clips[weapon]=mag
@@ -1438,15 +1547,21 @@ func purchase(i):
 func mission_action():
 	var p=hero.position
 	if p.distance_to(CAMP)<4:
+		var prior=stage
 		if stage==0: stage=1
 		elif stage==3:
 			stage=4
 			tokens+=12
+		if stage!=prior:
+			relay.finish_pin(CAMP)
+			save_run(false)
 		show_page(true)
 		return true
 	if stage==1 and p.distance_to(RADIO)<2.2:
 		stage=2
+		relay.finish_pin(RADIO)
 		tokens+=3
+		save_run(false)
 		say("Рация найдена   •   +3 жетона")
 		return true
 	if stage==2 and p.distance_to(WRECK)<3 and upload<0:
@@ -1484,6 +1599,8 @@ func mission_tick(d,p):
 	if upload<=0:
 		upload=-1
 		stage=3
+		relay.finish_pin(WRECK)
+		save_run(false)
 		say("Записи получены. Вернись в лагерь")
 
 
@@ -1496,11 +1613,9 @@ var motor
 var wind
 var boots
 var next_step=0.0
-var options
 var quality=1
 var print_layer=ColorRect.new()
 var ink_enabled=false
-var ink_label
 var sound_on=true
 
 func synth(kind):
@@ -1531,22 +1646,13 @@ func presentation():
 	boots=synth(0)
 	motor=synth(1)
 	wind=synth(2)
-	options=label(menu,Vector2(60,575),15,"ffca86")
-	options.mouse_filter=Control.MOUSE_FILTER_STOP
-	options.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
-	options.mouse_entered.connect(func(): options.add_theme_color_override("font_color",Color("75e3c3")))
-	options.mouse_exited.connect(func(): options.add_theme_color_override("font_color",Color("ffca86")))
-	options.gui_input.connect(func(e):
-		if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed and state!="closing":
-			gun.reduced=not gun.reduced
-			apply_options())
-	label(menu,Vector2(60,609),14,"b3cacc").text="WASD  Ходьба    E  Действие    V  Машина    M  Карта\nTab  Рюкзак    Ctrl  Тише    Q  Приманка    I  SOS    6  Дрон\nB  Стройка    J  Грузы    F5  Сохранить    F10  Скрыть HUD"
 	var cfg=ConfigFile.new()
 	cfg.load("user://display.cfg")
-	var ink_card=panel(menu,Vector2(866,32),Vector2(374,46),"101229ed")
-	panel(ink_card,Vector2.ZERO,Vector2(5,46),"ff6146")
-	ink_label=label(ink_card,Vector2(17,10),15,"64ece0")
-	ink_label.size=Vector2.ZERO
+	volume=clampi(cfg.get_value("audio","volume",80),0,100)
+	sensitivity=clampi(cfg.get_value("input","mouse",100),25,250)
+	fullscreen=cfg.get_value("video","fullscreen",false)
+	limit_fps=clampi(cfg.get_value("video","cap",0),0,4)
+	tips=cfg.get_value("hud","tips",true)
 	ink_enabled=cfg.get_value("video","outline19",false)
 	gun.reduced=cfg.get_value("video","stable",false)
 	quality=clampi(cfg.get_value("video","level",1),0,2)
@@ -1558,16 +1664,24 @@ func apply_options():
 	Kit.palette.set_shader_parameter("detail",quality>0)
 	print_layer.visible=ink_enabled and quality>0
 	print_layer.material.set_shader_parameter("strength",.82 if quality==1 else 1.0)
-	ink_label.text="F4     Обводка     /     "+("Экономный режим" if quality==0 else ("Вкл" if ink_enabled else "Выкл"))
 	for mi in get_tree().get_nodes_in_group("meadow"): set_detail(mi)
 	sun.shadow_enabled=quality>0
 	sun.directional_shadow_max_distance=85 if quality==2 else 45
 	get_viewport().msaa_3d=Viewport.MSAA_2X if quality==2 else Viewport.MSAA_DISABLED
 	AudioServer.set_bus_mute(0,not sound_on)
-	buttons[2].text="    F6      Графика     /     "+["Экономная","Обычная","Высокая"][quality]
-	buttons[3].text="    F7      Звук     /     "+("Вкл" if sound_on else "Выкл")
-	options.text="F8     Покачивание оружия     /     "+("Минимум" if gun.reduced else "Обычное")
+	AudioServer.set_bus_volume_db(0,linear_to_db(maxf(.00001,volume*.01)))
+	Engine.max_fps=[0,30,60,90,120][limit_fps]
+	if DisplayServer.get_name()!="headless" and not get_window().is_embedded():
+		var mode=DisplayServer.window_get_mode()
+		if fullscreen and mode!=DisplayServer.WINDOW_MODE_FULLSCREEN: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		elif not fullscreen and mode==DisplayServer.WINDOW_MODE_FULLSCREEN: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	menu.queue_redraw()
 	var cfg=ConfigFile.new()
+	cfg.set_value("audio","volume",volume)
+	cfg.set_value("input","mouse",sensitivity)
+	cfg.set_value("video","fullscreen",fullscreen)
+	cfg.set_value("video","cap",limit_fps)
+	cfg.set_value("hud","tips",tips)
 	cfg.set_value("video","outline19",ink_enabled)
 	cfg.set_value("video","level",quality)
 	cfg.set_value("video","stable",gun.reduced)
@@ -1599,45 +1713,6 @@ func effects(d,moving,run):
 	if not driving: motor.stop()
 	motor.pitch_scale=.8+abs(speed)*.065
 	
-
-func create_buttons():
-	for i in 5:
-		var btn=Button.new()
-		menu.add_child(btn)
-		buttons.append(btn)
-		btn.position=Vector2(60,314+50*i)
-		btn.size=Vector2(387,43)
-		btn.text=["","    F9      Загрузить","    F6      Графика","    F7      Звук","    Q       Выйти"][i]
-		btn.alignment=HORIZONTAL_ALIGNMENT_LEFT
-		btn.focus_mode=Control.FOCUS_NONE
-		btn.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
-		btn.mouse_entered.connect(func(): btn.create_tween().tween_property(btn,"position:x",70.,.12))
-		btn.mouse_exited.connect(func(): btn.create_tween().tween_property(btn,"position:x",60.,.12))
-		btn.add_theme_font_size_override("font_size",17)
-		var font=btn.get_theme_font("font")
-		var gap=maxi(0,ceili(font.get_height(17))-24)
-		if gap>0:
-			var compact=FontVariation.new()
-			compact.base_font=font
-			compact.spacing_top=-floori(gap*.5)
-			compact.spacing_bottom=-ceili(gap*.5)
-			btn.add_theme_font_override("font",compact)
-		btn.size=Vector2(387,43)
-		if i==0: btn.add_theme_color_override("font_color",Color("0d1724"))
-		for style in ["normal","hover","pressed","disabled"]:
-			var bg=StyleBoxFlat.new()
-			bg.bg_color=Color("ffb345" if i==0 else "1e2343ee") if style=="normal" else Color("12142a" if style=="disabled" else "385482")
-			bg.set_corner_radius_all(4)
-			bg.border_width_left=6
-			bg.border_color=Color("ff6146" if i==0 else "61e7df")
-			btn.add_theme_stylebox_override(style,bg)
-		btn.pressed.connect(menu_key.bind(i))
-
-func menu_key(i):
-	var e=InputEventKey.new()
-	e.physical_keycode=[KEY_ESCAPE if state=="pause" else KEY_ENTER,KEY_F9,KEY_F6,KEY_F7,KEY_Q][i]
-	e.pressed=true
-	_input(e)
 
 var tiles=[]
 var launch_cam

@@ -171,6 +171,8 @@ func paint_trip():
 
 func entries():
 	var a=[]
+	if g.relay.phase<2:
+		a.append([g.relay.point(),6,g.relay.name_for_phase(),"Нулевой канал   /   "+("Запусти две вышки" if g.fixed.size()<2 else "Доступ разрешён")])
 	for i in 4:
 		a.append([g.towers[i],1 if i in g.fixed else 0,g.names[i],"В эфире" if i in g.fixed else "Для запуска нужны 3 детали"])
 	a.append([g.CAMP,2,"Лагерь Миры","Обмен и задание"])

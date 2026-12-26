@@ -1,11 +1,11 @@
 extends Control
 var g
-const dark=Color("101229eb")
-const line=Color("404660")
+const dark=Color("0b1824e8")
+const line=Color("374b56")
 const white=Color("fff3db")
 const dim=Color("b5c5dd")
-const gold=Color("ffba4a")
-const aqua=Color("61e7df")
+const gold=Color("ffc369")
+const aqua=Color("64e1c2")
 var face=ThemeDB.fallback_font
 var strong=FontVariation.new()
 var objective=""
@@ -24,6 +24,50 @@ func txt(x,y,s,n=16,c=white,b=false):
 func center(x,y,s,n,c):
 	txt(x-face.get_string_size(s,0,-1,n).x/2,y,s,n,c)
 
+func fit(x,y,s,n,c,width,b=false):
+	var font=strong if b else face
+	while n>11 and font.get_string_size(s,0,-1,n).x>width: n-=1
+	draw_string(font,Vector2(x,y),s,0,width,n,c)
+
+func briefing():
+	var r=g.relay
+	if g.profiles.saved>0.:
+		strip(836,24,205,36)
+		txt(850,47,"Сохранено    /    %d"% (g.profiles.slot+1),14,aqua,true)
+	if r.radio_time>0. and g.sos.banner<=0. and g.supplies.banner_time<=0. and g.cam.fov>30.:
+		strip(442,86,531,92)
+		box(442,86,3,92,aqua)
+		fit(460,110,r.notice[0],14,aqua,378,true)
+		for i in 14:
+			var h=3+absf(sin(g.clock*5.+i*1.07))*10.
+			box(883+i*5,105-h*.5,3,h,aqua)
+		var first=""
+		var second=""
+		for word in r.notice[1].split(" "):
+			if second!="" or face.get_string_size(first+word+" ",0,-1,15).x>487: second+=word+" "
+			else: first+=word+" "
+		fit(460,139,first,15,white,494)
+		fit(460,163,second,15,white,494)
+		box(444,176,501*r.radio_time/6.3,2,aqua)
+	if r.phase<2 and g.fixed.size()>=2 and not g.driving:
+		var point=r.point()
+		var distance=g.hero.position.distance_to(point)
+		if distance>2.65 and distance<58. and not g.cam.is_position_behind(point+Vector3.UP):
+			var pos=g.cam.unproject_position(point+Vector3.UP*1.7)
+			if Rect2(95,195,1090,320).has_point(pos):
+				box(pos.x-72,pos.y-19,144,27)
+				center(pos.x,pos.y,"%s   %d м"%[r.name_for_phase(),distance],14,aqua)
+	if g.tips and r.intro>0. and not g.hunt.chasing and g.raid.near<0 and g.raid.active<0 and g.raid.cargo<0 and g.fixed.is_empty():
+		var msg="E    Собери припасы у дороги"
+		if g.driving: msg="Z    Камера     E    Форсаж     F    Фары"
+		elif not g.taken.is_empty(): msg="P    Мастерская     L    Журнал"
+		if g.map_view.pin!=null and not g.driving: msg="Z    Рывок     6    Дрон     V    За руль"
+		strip(24,179,350,32)
+		fit(40,201,msg,14,aqua,314)
+	if r.injection:
+		strip(24,444,201,30)
+		txt(39,464,"+    Шприц заряжен",14,aqua,true)
+
 func _draw():
 	if not g: return
 	if g.cam.fov<30:
@@ -39,6 +83,7 @@ func _draw():
 	tracking()
 	raid_panel()
 	signal_panel()
+	briefing()
 	if not g.foes.has(g.boss) and g.cam.fov>30: bearings()
 	strip(24,24,410,105,dark)
 	box(24,24,4,105,gold)
@@ -46,12 +91,19 @@ func _draw():
 	for i in 4:
 		slash(164+22*i,43-i*2,16,6+i*2,aqua if i in g.fixed else line)
 	txt(265,49,"%d / 4"%g.fixed.size(),14,dim)
-	txt(44,77,objective,20,white,true)
+	fit(44,77,objective,20,white,370,true)
+	fit(332,49,"F1   Журнал",13,aqua,89,true)
 	box(44,87,366,1,line)
 	txt(44,113,"M",15,aqua,true)
-	txt(70,113,g.marker.text,15)
-	strip(24,136,350,34,dark)
-	txt(40,158,"Детали  %d     Аптечки  %d     Еда  %d     Жет.  %d"%[g.scrap,g.meds,g.meals,g.tokens],14,white)
+	var task=g.marker.text
+	if g.map_view.pin!=null and g.upload<0.:
+		task=g.map_view.name_pin+"   •   %d м"%g.map_view.distance(g.map_view.pin)
+	elif g.relay.phase==2:
+		task="Передай кассету Мире   •   %d м"%g.map_view.distance(g.CAMP)
+	fit(70,113,task,15,white,345)
+	if not g.hunt.chasing or g.ttl>0. or g.fort.kind>=0:
+		strip(24,136,350,34,dark)
+		fit(40,158,"Детали  %d     Аптечки  %d     Еда  %d     Жет.  %d"%[g.scrap,g.meds,g.meals,g.tokens],14,white,314)
 	strip(24,587,290,109,dark)
 	for i in 3:
 		var y=611+i*30
@@ -73,7 +125,7 @@ func _draw():
 		txt(1008,589,"E  ФОРСАЖ",13,gold if g.garage.boosting else aqua,true)
 		box(1104,577,133,9,line)
 		box(1104,577,133*g.garage.charge,9,gold if g.garage.boosting else aqua)
-		if absf(g.speed)<1.2:
+		if absf(g.speed)<1.2 and g.tips:
 			strip(990,493,266,66)
 			txt(1008,517,"Z  Камера     V  Выйти",14,white)
 			txt(1008,543,"Shift  Ручник    X  На дорогу",14,dim)
@@ -92,9 +144,9 @@ func _draw():
 		var chart=g.map_view
 		var color=chart.PIN if chart.pin!=null else gold
 		strip(1062,253,194,72)
-		txt(1075,275,chart.nav.instruction,14,color,true)
+		fit(1075,275,chart.nav.instruction,14,color,170,true)
 		var label=chart.name_pin if chart.pin!=null else "Задание"
-		txt(1075,297,label.left(19),14,white)
+		fit(1075,297,label,14,white,170)
 		txt(1075,315,"%d м   /   %s"%[roundi(chart.nav.length),"дороги" if chart.nav.roads else "напрямую"],13,dim)
 	if not g.driving:
 		for v in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
@@ -111,17 +163,23 @@ func _draw():
 	elif g.weapon==4 and g.mag==0 and not g.driving and text=="": text="R    Взвести" if g.bolts else "C    Собрать 4 болта"
 	elif g.mag==0 and not g.driving and text=="": text="R    Сменить магазин" if g.rounds else "C    Собрать патроны"
 	if text!="":
-		var w=face.get_string_size(text,0,-1,18).x+42
+		var size_=18
+		while size_>11 and face.get_string_size(text,0,-1,size_).x>575: size_-=1
+		var w=minf(610.,face.get_string_size(text,0,-1,size_).x+36)
 		var y=645 if g.driving else 495
 		box(640-w/2,y,w,42)
-		center(640,y+28,text,18,gold)
+		fit(640-w/2+18,y+28,text,size_,gold,w-36)
 		var progress=maxf(g.garage.progress/3.,g.garage.tow/2.)
 		if g.loading>0: progress=1.-g.loading
 		if progress>0: box(640-w/2,y+40,w*progress,3,aqua)
 	if g.foes.has(g.boss):
-		box(481,24,318,49)
-		center(640,50,g.boss_bar.text,17,white)
-		box(498,59,284*g.foes[g.boss]/38.,5,Color("ff7160"))
+		strip(442,18,396,60)
+		var status=g.boss.get_meta("mind")
+		var tint=aqua if status.stun>0. else Color("ff7160")
+		fit(460,46,g.boss_bar.text,17,white,360,true)
+		box(460,57,354,7,line)
+		box(460,57,354*g.foes[g.boss]/38.,7,tint)
+		for cut in [12,25]: box(460+354*cut/38.,56,2,10,dark)
 
 func slash(x,y,w,h,c):
 	draw_colored_polygon(PackedVector2Array([Vector2(x+3,y),Vector2(x+w+3,y),Vector2(x+w,y+h),Vector2(x,y+h)]),c)
@@ -192,7 +250,7 @@ func tracking():
 	var imminent=ai.warning!=""
 	if imminent:
 		strip(24,480,290,55)
-		txt(40,503,ai.warning,14,Color("ffad7d"),true)
+		fit(40,503,ai.warning,14,Color("ffad7d"),252,true)
 		box(40,516,254,6,line)
 		box(40,516,254*(1.-ai.warning_time/ai.warning_total),6,Color("ff805c"))
 		color=Color("ff805c")
@@ -210,12 +268,6 @@ func tracking():
 		strip(454,82,372,64)
 		center(640,106,"АРБАЛЕТ     /     МОДУЛЬ  %d  ИЗ  3"%g.supplies.rank(),13,aqua)
 		center(640,133,g.supplies.banner,19,white)
-	elif g.clock<12. and not g.driving and not ai.chasing and g.raid.near<0 and g.raid.active<0 and g.raid.cargo<0:
-		strip(24,179,350,32)
-		txt(40,201,"Z   Рывок     6   Дрон     I   Найти SOS",14,aqua)
-	elif g.clock>=12. and g.clock<24. and not ai.chasing and g.raid.near<0 and g.raid.active<0 and g.raid.cleared.is_empty() and g.map_view.pin==null:
-		strip(24,179,350,32)
-		txt(40,201,"O    Найти склад с припасами",14,Color("76e4ff"))
 	if g.field.primed:
 		for pt in g.field.arc:
 			draw_circle(pt,4,dark)
@@ -293,11 +345,13 @@ func signal_panel():
 	var msg="6    ДРОН"
 	if s.scan>0.: msg="СКАН    %d с"%ceili(s.scan)
 	elif s.timer>0.: msg="6    %d с"%ceili(s.timer)
-	strip(990,441,266,43)
-	txt(1005,464,msg,14,tone,true)
-	txt(1144,464,"I   SOS    %d/3"%s.crew.size(),14,gold,true)
-	box(1006,472,228,3,line)
-	box(1006,472,228*(s.scan/7. if s.scan>0. else 1.-s.timer/s.cooldown()),3,tone)
+	var y=441 if g.driving else 557
+	if s.timer>0. or g.tips or s.scan>0.:
+		strip(990,y,266,43)
+		txt(1005,y+23,msg,14,tone,true)
+		txt(1144,y+23,"I   SOS    %d/3"%s.crew.size(),14,gold,true)
+		box(1006,y+31,228,3,line)
+		box(1006,y+31,228*(s.scan/7. if s.scan>0. else 1.-s.timer/s.cooldown()),3,tone)
 	if s.banner>0. and g.supplies.banner_time<=0.:
 		strip(439,82,402,66)
 		center(640,106,"В ЛАГЕРЕ   /   "+s.NAMES[s.last],15,aqua)
@@ -321,7 +375,7 @@ func signal_panel():
 		if i==1 and s.boot>0. and dist>15.: info="Вернись к генератору   /   15 м"
 		strip(974,335,282,96)
 		txt(990,359,s.NAMES[i],16,Color(s.TINT[i]),true)
-		txt(990,385,info,14,white)
+		fit(990,385,info,14,white,250)
 		txt(990,408,s.PERKS[i],13,dim)
 		var amount=[s.medic/4.,0. if s.boot<0 else 1.-s.boot/12.,s.broken.size()/3.][i]
 		box(990,418,245,4,line)

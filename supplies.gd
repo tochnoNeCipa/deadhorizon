@@ -112,6 +112,7 @@ func claim():
 	g.tokens+=2
 	g.scrap+=3
 	g.say("Груз    +4 болта    +3 детали    +2 жетона")
+	g.relay.finish_pin(SITES[near])
 	if tracked==near: tracked=-1
 	near=-1
 	g.save_run(false)
