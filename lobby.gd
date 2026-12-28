@@ -4,7 +4,7 @@ var chosen=0
 var slots=[]
 var badge=preload("res://art/badge.gd").new()
 var note=""
-var config_items=["Графика","Обводка","Покачивание","Звук","Громкость","Чувствительность","Полный экран","Подсказки","Ограничение FPS","Сюжетные сцены","Субтитры"]
+var config_items=["Графика","Обводка","Покачивание","Звук","Громкость","Чувствительность","Полный экран","Подсказки","Ограничение FPS","Сюжетные сцены","Субтитры","Размытие при езде"]
 
 func _ready():
 	super()
@@ -38,7 +38,7 @@ func _draw():
 	var paused=g.state=="pause"
 	var end=g.state=="win"
 	var dead=g.state=="dead"
-	words(50,696,"DEAD HORIZON    /    1.1     •     КОРДОН 07",13,MUTED,415,true)
+	words(50,696,"DEAD HORIZON    /    1.2     •     КОРДОН 07",13,MUTED,415,true)
 	match section:
 		"home":
 			var subtitle="Четыре вышки. Один коридор эвакуации."
@@ -84,10 +84,10 @@ func _draw():
 			button(9,53,360,423,49,"Отмена","Esc")
 		"settings":
 			header("Настройки")
-			var vals=[["Экономная","Обычная","Высокая"][g.quality],"Недоступно" if not g.quality else yes(g.ink_enabled),"Минимум" if g.gun.reduced else "Обычное",yes(g.sound_on),str(g.volume)+"%",str(g.sensitivity)+"%",yes(g.fullscreen),yes(g.tips),["Без лимита","30","60","90","120"][g.limit_fps],yes(g.auto_films),["Мелкие","Обычные","Крупные"][g.film.captions]]
+			var vals=[["Экономная","Обычная","Высокая"][g.quality],"Недоступно" if not g.quality else yes(g.ink_enabled),"Минимум" if g.gun.reduced else "Обычное",yes(g.sound_on),str(g.volume)+"%",str(g.sensitivity)+"%",yes(g.fullscreen),yes(g.tips),["Без лимита","30","60","90","120"][g.limit_fps],yes(g.auto_films),["Мелкие","Обычные","Крупные"][g.film.captions],"Недоступно" if not g.quality or g.gun.reduced else yes(g.speed_blur)]
 			for j in config_items.size():
-				button(j,53,130+j*41,435,36,config_items[j],str(vals[j]))
-			button(99,53,586,435,45,"Назад","Esc")
+				button(j,53,130+j*38,435,34,config_items[j],str(vals[j]))
+			button(99,53,593,435,45,"Назад","Esc")
 			words(53,657,"← →   Изменить      Настройки сохраняются сразу",14,MUTED,439)
 
 func yes(flag):
@@ -111,6 +111,8 @@ func adjust(delta):
 		8: g.limit_fps=posmod(g.limit_fps+delta,5)
 		9: g.auto_films=not g.auto_films
 		10: g.film.captions=posmod(g.film.captions+delta,3)
+		11:
+			if g.quality and not g.gun.reduced: g.speed_blur=not g.speed_blur
 	g.apply_options()
 
 func command(key):

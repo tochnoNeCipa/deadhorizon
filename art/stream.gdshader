@@ -1,30 +1,54 @@
 shader_type spatial;
 render_mode cull_disabled;
+
+uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
+uniform float wet;
+uniform float rain_rate;
+uniform int detail = 1;
 varying vec2 xz;
-varying float channel_offset;
+varying float bed_depth;
 
 void vertex(){
 	xz=VERTEX.xz;
-	// Match relief.river at the mesh vertices, including bends.
-	channel_offset=xz.x-(146.+13.*sin(xz.y*.021)+7.*sin(xz.y*.043));
+	bed_depth=COLOR.a*2.-1.;
 }
+
 void fragment(){
-	float edge=abs(channel_offset);
-	float close_view=1.-smoothstep(22.,68.,length(VERTEX));
-	float current=xz.y-TIME*1.23;
-	float bend=sin(current*.85+channel_offset*.7);
-	float riffle=sin(xz.x*2.93+current*4.52+2.1*bend);
-	float wave=cos(current*2.34-xz.x*.69+1.4*bend);
-	float tiny=sin(current*12.7-.8*TIME+3.7*riffle)*close_view;
-	float bank=smoothstep(6.,10.,edge+wave*.25);
-	vec3 bottom=mix(vec3(.042,.158,.195),vec3(.19,.337,.278),bank);
-	float foam=smoothstep(1.49,1.92,wave+riffle+tiny*.31);
-	float streak=smoothstep(.74,1.,sin(edge*4.45+bend+wave*.27));
-	ALBEDO=bottom*(.96+.07*wave)+vec3(.63,.72,.66)*foam*(.09+.67*bank)*close_view;
-	ALBEDO+=vec3(.16,.19,.16)*streak*bank*close_view;
-	vec3 ripple=vec3(.043*riffle+.015*tiny,0.,.077*wave+.029*tiny);
-	NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*ripple);
-	float fresnel=1.-clamp(dot(NORMAL,VIEW),0.,1.);
-	EMISSION=vec3(.107,.152,.186)*pow(fresnel,2.4)*(.88+.12*wave);
-	ROUGHNESS=.24+.13*bank;
+	float fade=1.-smoothstep(19.,64.,length(VERTEX));
+	float depth=max(bed_depth,0.);
+	float bank=1.-smoothstep(.03,.55,depth);
+	float offset=xz.x-(146.+13.*sin(xz.y*.021)+7.*sin(xz.y*.043));
+	float drift=TIME*(1.06+.37*wet);
+	vec2 flow=vec2(offset,xz.y-drift);
+	float eddy=texture(noise_tex,flow*vec2(.047,.026)).r;
+	vec2 swirls=vec2(offset+eddy*.59,flow.y-eddy*.34);
+	float riffle=texture(noise_tex,swirls*vec2(.22,.41)).r;
+	float ripple=texture(noise_tex,swirls.yx*vec2(.33,.17)+vec2(TIME*.064,.03)).r;
+	float foam=smoothstep(.49,.72,eddy*.36+riffle*.43+ripple*.21);
+	float tideline=1.-smoothstep(.018,.113,depth+(.5-riffle)*.12);
+	float froth=foam*(.08+.58*bank)+tideline*(.19+.29*riffle);
+	vec3 bottom=mix(vec3(.046,.117,.126),vec3(.224,.258,.176),bank);
+	bottom=mix(bottom,vec3(.173,.157,.113),wet*(.23+bank*.24));
+	ALBEDO=mix(bottom*(.81+eddy*.36),vec3(.71,.78,.73),froth*fade);
+
+	// Two advected scales for current, a third faster one for rain impacts.
+	vec2 slope=vec2(eddy-.5,riffle-.5)*vec2(.13,.18)+vec2(ripple-.5,eddy-.5)*.09;
+	if(detail>0){
+		vec2 grain=texture(noise_tex,swirls*.9+TIME*.025).rr;
+		grain.y=texture(noise_tex,swirls.yx*1.1-TIME*.034).r;
+		slope+=(grain-.5)*.09*fade;
+		if(rain_rate>.01){
+			vec2 rain=xz*2.05;
+			vec2 drops=vec2(texture(noise_tex,rain+TIME*.7).r,texture(noise_tex,rain.yx-TIME*.81).r);
+			slope+=(drops-.5)*fade*rain_rate*.15;
+		}
+	}
+	NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*vec3(slope.x,0.,slope.y));
+	ROUGHNESS=.105+.12*rain_rate+.07*bank+.27*froth;
+	SPECULAR=.33;
+	if(detail==0){
+		// Economy mode has no sky radiance cubemap.
+		float fresnel=1.-clamp(dot(NORMAL,VIEW),0.,1.);
+		EMISSION=vec3(.057,.096,.135)*pow(fresnel,2.4);
+	}
 }

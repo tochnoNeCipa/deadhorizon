@@ -58,6 +58,16 @@ static func distance(p):
 	if x<0 or z<0 or x>=1024 or z>=1024: return 9.
 	return 9.*(1.-raster.get_pixel(x,z).r)
 
+# Sub-metre tyre samples. The quantized lookup above stays unchanged for
+# seeded world generation so the same camps and boxes load from old saves.
+static func contact_distance(p):
+	var corner=Vector3(floorf(p.x),0.,floorf(p.z))
+	var u=p.x-corner.x
+	var v=p.z-corner.z
+	var a=lerpf(distance(corner),distance(corner+Vector3.RIGHT),u)
+	var b=lerpf(distance(corner+Vector3.BACK),distance(corner+Vector3(1,0,1)),u)
+	return lerpf(a,b,v)
+
 static func nearest(p):
 	var best=INF
 	var found=[]

@@ -83,16 +83,26 @@ func snap(p):
 	return Vector3(p.x,height(p),p.z)
 
 func tile(parent,origin,material):
+	# One shared vertex per grid point. Central differences sample across sector
+	# borders, keeping wet highlights continuous when the next sector streams in.
 	var k=Kit.new()
-	for i in 16:
-		for j in 16:
-			var a=origin+Vector3(i*4-32,0,j*4-32)
-			var b=snap(a+Vector3.RIGHT*4)
-			var c=snap(a+Vector3(4,0,4))
-			var d=snap(a+Vector3.BACK*4)
-			a=snap(a)
-			k.tri(a,b,c,Vector3.UP,Color.WHITE)
-			k.tri(a,c,d,Vector3.UP,Color.WHITE)
+	var col=roundi(origin.x*.25)+120
+	var row=roundi(origin.z*.25)+120
+	for j in 17:
+		for i in 17:
+			var x=col+i
+			var z=row+j
+			var h=node(x,z)
+			var l=node(x-1,z)
+			var r=node(x+1,z)
+			var u=node(x,z-1)
+			var d=node(x,z+1)
+			var normal=Vector3(l-r,8.,u-d).normalized()
+			var basin=clampf((l+r+u+d)*.25-h,-1.,1.)
+			k.put(Vector3(x*4-512,h,z*4-512),normal,Color(1.,1.,1.,.5+.5*basin))
+			if i<16 and j<16:
+				var a=j*17+i
+				k.ids.append_array(PackedInt32Array([a,a+1,a+18,a,a+18,a+17]))
 	var mesh=k.bake(material)
 	var m=Kit.show_mesh(parent,mesh)
 	m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -105,15 +115,24 @@ func tile(parent,origin,material):
 	shape.shape=mesh.create_trimesh_shape()
 
 func channel(g):
+	# Interpolate signed bed depth across the same triangles as the terrain.
+	# Foam then follows the real, irregular banks and the causeways.
 	var water=Kit.new()
 	for z in range(-512,512,4):
-		var a=Vector3(river(z),-.48,z)
-		var b=Vector3(river(z+4),-.48,z+4)
-		var side=Vector3.RIGHT*15
-		water.face(a-side,a+side,b+side,b-side,Vector3.UP,Color.WHITE)
+		var start=roundi(river(z)*.25)*4-20
+		for x in range(start,start+40,4):
+			var index=water.v.size()
+			for corner in [Vector2i(0,0),Vector2i(4,0),Vector2i(4,4),Vector2i(0,4)]:
+				var p=Vector3(x+corner.x,-.48,z+corner.y)
+				var depth=p.y-height(p)
+				water.put(p,Vector3.UP,Color(1.,1.,1.,.5+depth*.5))
+			water.ids.append_array(PackedInt32Array([index,index+1,index+2,index,index+2,index+3]))
 	var mat=ShaderMaterial.new()
 	mat.shader=preload("res://art/stream.gdshader")
-	water.attach(g,Vector3.ZERO,"",mat)
+	mat.set_shader_parameter("noise_tex",g.noise_map)
+	var flow=water.attach(g,Vector3.ZERO,"",mat)
+	flow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	g.surfaces[flow.get_instance_id()]=mat
 	for z in CROSSES:
 		var bridge=g.group(g,Vector3(river(z),0,z))
 		var k=Kit.new()

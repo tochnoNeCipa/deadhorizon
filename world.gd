@@ -113,7 +113,9 @@ func sector(k):
 			mesa(n,p,h)
 		else:
 			collider(n,p+Vector3.UP*h*.25,Vector3(.46,h*.5,.46))
-			plant(n,p,h*1.23,4+(i%3) if i%4==0 else (i+int(abs(p.x)))%4)
+			queue_tree(n,p,h*1.23,4+(i%3) if i%4==0 else (i+int(abs(p.x)))%4)
+
+	finish_grove(n,origin)
 
 var sites={}
 var footprints=[]

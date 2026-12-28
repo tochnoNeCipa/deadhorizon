@@ -3,7 +3,7 @@ const Kit=preload("res://art/mesh.gd")
 const COAL="1a1c36"
 const GLOVE="343438"
 const STRAP="312c2a"
-const METAL="777f78"
+const METAL="777f78d1"
 const RUST="a53b24"
 const GOLD="edb83d"
 const SIGNAL="ff6323"
@@ -62,6 +62,10 @@ func make(parent,body_type,clothes=-1):
 		coat=["b83632","207470","b07645","4965a2"][outfit]
 		trouser=["36414b","373931","483628","263442"][outfit]
 		skin=["86a784","82b1a4","bbb078","789b9e"][outfit]
+	# Fabric, living skin and infected skin share one batched shader.
+	coat+="2e"
+	trouser+="2e"
+	skin+=("50" if friendly else "3e")
 	rest=randf()*TAU
 	walk=rest
 	spine=Kit.node(self,Vector3.UP*.86)
@@ -203,7 +207,7 @@ func torso(m):
 				for j in 3:
 					m.box(Vector3(-.084+.086*j,.455,-.239),Vector3(.052,.083,.021),"8e9898",.009)
 
-const STEEL="4a525d"
+const STEEL="4a525dd1"
 func head(m):
 	m.loft(Vector3.ZERO,[[-.061,.045,.061,-.108],[-.043,.082,.107,-.075],[.007,.117,.146,-.043],[.067,.136,.151,-.024],[.103,.147,.156,-.012],[.135,.146,.148,-.009],[.16,.145,.162,-.009],[.218,.141,.153,0],[.256,.118,.126,.004],[.284,.079,.086,.006],[.295,.022,.021,.007]],skin,24)
 	m.loft(Vector3.ZERO,[[.057,.022,.02,-.167],[.072,.034,.034,-.174],[.088,.029,.034,-.182],[.14,.017,.023,-.159],[.161,.014,.017,-.152]],skin,12)

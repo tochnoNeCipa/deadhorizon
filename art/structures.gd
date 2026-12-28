@@ -1,7 +1,7 @@
 extends "res://art/valley.gd"
-const GUNMETAL="253744"
+const GUNMETAL="253744d1"
 const BONE="e8dfc2"
-const PAINT="c44c24"
+const PAINT="c44c24eb"
 const RUBBER="18222b"
 const BRASS="e39e39"
 
@@ -50,17 +50,17 @@ func cargo(parent,p):
 	shadow(parent,Vector3.ZERO,1.48,1.08)
 
 func furnish_mesh(k):
-	k.box(Vector3(2.9,.4,-2.7),Vector3(1.4,.78,1.9),"614133")
-	k.box(Vector3(2.9,.85,-2.7),Vector3(1.54,.15,2),"be8450",.025)
+	k.box(Vector3(2.9,.4,-2.7),Vector3(1.4,.78,1.9),"6141331e")
+	k.box(Vector3(2.9,.85,-2.7),Vector3(1.54,.15,2),"be84501e",.025)
 	k.box(Vector3(2.9,1.2,-2.7),Vector3(.8,.56,.47),GUNMETAL,.056)
 	k.box(Vector3(2.85,1.2,-2.46),Vector3(.54,.38,.03),"437078")
 	for i in 2: k.bar(Vector3(3.21,1.12+i*.15,-2.53),Vector3(3.21,1.12+i*.15,-2.41),.042,BONE)
 	for x in [-3.6,-2.2]: k.box(Vector3(x,1.1,2.8),Vector3(.1,2.2,.65),"273336")
-	for y in [.18,1.07,2.1]: k.box(Vector3(-2.9,y,2.8),Vector3(1.45,.1,.65),"92795d")
+	for y in [.18,1.07,2.1]: k.box(Vector3(-2.9,y,2.8),Vector3(1.45,.1,.65),"92795d1e")
 	for j in 5: k.box(Vector3(-3.37+j*.2,1.4,2.8),Vector3(.16,.4+.08*(j%3),.48),[BRASS,PAINT,GUNMETAL][j%3])
 	k.box(Vector3(-3,.46,2.8),Vector3(.74,.53,.55),"c69259")
 	k.box(Vector3(0,3.1,0),Vector3(1.45,.08,.25),"ffda77")
-	k.box(Vector3(.0,.015,0),Vector3(7.93,.04,7.93),"66544b")
+	k.box(Vector3(.0,.015,0),Vector3(7.93,.04,7.93),"66544b1e")
 	for i in 13: k.box(Vector3(i*.6-3.6,.037,0),Vector3(.015,.008,7.93),"3a3637")
 
 func old_shops(base,floors):
@@ -95,7 +95,7 @@ func architecture(base,floors):
 	else:
 		var k=Kit.new()
 		furnish_mesh(k)
-		var paint="87452e" if floors==0 else ["839899","d39962","9b6652","698782"][floors%4]
+		var paint="87452e1e" if floors==0 else ["83989910","d3996210","9b665210","69878210"][floors%4]
 		k.box(Vector3(0,1.6,-4),Vector3(8,3.2,.24),paint)
 		for side in [-1,1]:
 			k.box(Vector3(side*4,1.6,0),Vector3(.24,3.2,8),paint)
@@ -108,7 +108,7 @@ func architecture(base,floors):
 			k.box(Vector3(side*4.10,.41,0),Vector3(.25,.88,8),GUNMETAL)
 			k.box(Vector3(side*1,1.45,4.16),Vector3(.19,2.9,.2),RUBBER)
 			k.box(Vector3(side*4,1.6,4.07),Vector3(.29,3.2,.31),GUNMETAL)
-			k.box(Vector3(side*2.6,1.97,4.26),Vector3(1.69,.14,.07),"855739",0,Vector3(0,0,side*.37))
+			k.box(Vector3(side*2.6,1.97,4.26),Vector3(1.69,.14,.07),"8557391e",0,Vector3(0,0,side*.37))
 			k.bar(Vector3(side*4.24,.32,-3.64),Vector3(side*4.24,3.21,-3.64),.065,"5c605dd1",10)
 			for h in [1.01,2.7]:
 				k.box(Vector3(side*4.197,h,-3.64),Vector3(.22,.045,.166),RUBBER)
@@ -158,7 +158,7 @@ func architecture(base,floors):
 				k.tri(Vector3(-4.15,3.38,side*4.09),Vector3(4.15,3.38,side*4.09),Vector3(0,4.89,side*4.09),Vector3(0,0,side),Color("68372a"))
 			k.box(Vector3(-2,4.6,-2),Vector3(.7,2.8,.7),"424047")
 			k.box(Vector3(-2,6,-2),Vector3(.83,.19,.83),RUBBER)
-			k.box(Vector3(-2,.36,-2),Vector3(2,.72,1),"bd9261")
+			k.box(Vector3(-2,.36,-2),Vector3(2,.72,1),"bd92611e")
 		k.attach(base,Vector3.ZERO,key)
 	if floors>0: old_shops(base,floors)
 	neon(base,"porch",Vector3(0,2.72,4.45),Vector3(1,.06,.2),"87ffce")
@@ -169,9 +169,9 @@ func workshop(base):
 	if Kit.library.has("workshop"): Kit.instance(base,"workshop")
 	else:
 		var m=Kit.new()
-		m.box(Vector3(0,2,-4),Vector3(9,4,.3),"857666")
+		m.box(Vector3(0,2,-4),Vector3(9,4,.3),"85766610")
 		for x in [-4,4]:
-			m.box(Vector3(x,2,0),Vector3(.3,4,8),"858781")
+			m.box(Vector3(x,2,0),Vector3(.3,4,8),"85878110")
 			m.box(Vector3(x*.99,2,4),Vector3(.43,4,.42),GUNMETAL)
 			for j in 12:
 				m.box(Vector3(x,2,j*.65-3.7),Vector3(.394,4,.071),"4c6163")

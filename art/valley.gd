@@ -6,7 +6,12 @@ var land=preload("res://relief.gd").new()
 var surfaces={}
 var shrubs=[]
 var windmat
-var density=1
+var grove=preload("res://art/grove.gd").new()
+const GRASS_RANGE=[23.,43.,66.]
+var density=1:
+	set(value):
+		density=value
+		if windmat: windmat.set_shader_parameter("horizon",GRASS_RANGE[density])
 var contact
 var cloth=ShaderMaterial.new()
 var wetness=0.0:
@@ -14,6 +19,7 @@ var wetness=0.0:
 		if is_equal_approx(wetness,value): return
 		wetness=value
 		if windmat: windmat.set_shader_parameter("weather",value)
+		for mat in grove.materials: mat.set_shader_parameter("weather",value)
 		if cloth.shader: cloth.set_shader_parameter("weather",value)
 
 func setup_land():
@@ -25,6 +31,7 @@ func setup_land():
 	var atlas=noise.get_seamless_image(512,512,false,false,.15)
 	atlas.generate_mipmaps()
 	noise_map=ImageTexture.create_from_image(atlas)
+	grove.setup(noise_map)
 	cloth.shader=preload("res://art/pennant.gdshader")
 	windmat=ShaderMaterial.new()
 	windmat.shader=preload("res://art/wind.gdshader")
@@ -42,6 +49,7 @@ func setup_land():
 	contact.material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	for j in 6: flora(j)
 	rushes()
+	fern()
 
 func shadow(parent,p,w,h):
 	var sm=Kit.show_mesh(parent,contact,p+Vector3.UP*.013)
@@ -67,24 +75,61 @@ func flora(index):
 	var rng=RandomNumberGenerator.new()
 	rng.seed=2026+index
 	var k=Kit.new()
-	var palette=["426a45","839650","4d824e","ca994c","8d683e","c48e45"]
-	for j in 16:
+	var palette=["52623c","87904c","697744","bd945b","84643d","af7d47"]
+	for j in 18:
 		var angle=rng.randf()*TAU
 		var radial=Vector3(sin(angle),0,cos(angle))
-		var p=radial*rng.randf_range(.06,.53)-Vector3.UP*.041
-		var w=radial.cross(Vector3.UP)*rng.randf_range(.026,.065)
-		var tip=p+radial*rng.randf_range(.12,.31)+Vector3.UP*rng.randf_range(.16,.48)
-		var tint=Color(palette[index]).darkened(rng.randf()*.34)
+		var p=radial*rng.randf_range(.06,.51)-Vector3.UP*.047
+		var w=radial.cross(Vector3.UP)*rng.randf_range(.009,.026)
+		var length=rng.randf_range(.18,.51)
+		var reach=radial*rng.randf_range(.076,.29)
+		var mid=p+reach*.29+Vector3.UP*length*.68
+		var tip=p+reach+Vector3.UP*length
+		var tint=Color(palette[index]).darkened(rng.randf()*.28)
 		var i=k.v.size()
-		k.put(p-w,Vector3.UP,tint.darkened(.53))
-		k.put(p+w,Vector3.UP,tint.darkened(.53))
-		k.put(tip,Vector3.UP,tint.lightened(.25))
-		k.ids.append_array(PackedInt32Array([i,i+1,i+2]))
+		k.put(p-w,Vector3.UP,tint.darkened(.62))
+		k.put(p+w,Vector3.UP,tint.darkened(.62))
+		k.put(mid-w*.65,Vector3.UP,tint)
+		k.put(mid+w*.65,Vector3.UP,tint)
+		k.put(tip,Vector3.UP,tint.lightened(.19))
+		k.ids.append_array(PackedInt32Array([i,i+1,i+2,i+1,i+3,i+2,i+2,i+3,i+4]))
+		if j%5==0:
+			var stem=p+Vector3.UP*(length+.19)+radial*.12
+			k.tri(p-w*.5,p+w*.5,stem,radial,tint)
+			for side in [-1,1]:
+				var start=stem-Vector3.UP*.086
+				var seed=stem+Vector3.UP*.038+w*side
+				k.tri(start,stem+w*side*1.36,seed,radial,Color("d2b376"))
 	if index in [2,5]:
 		for j in 3:
 			var p=Vector3(rng.randf_range(-.26,.26),rng.randf_range(.34,.62),rng.randf_range(-.24,.24))
-			k.tri(Vector3.ZERO,p,p+Vector3.RIGHT*.027,Vector3.BACK,Color("697a33"))
-			k.face(p+Vector3.LEFT*.066,p+Vector3.FORWARD*.063,p+Vector3.RIGHT*.065,p+Vector3.BACK*.068,Vector3.UP,Color("ffca55" if j%2 else "ffe7b1"))
+			k.tri(Vector3.ZERO,p,p+Vector3.RIGHT*.017,Vector3.BACK,Color("697a33"))
+			for petal in 6:
+				var a=petal*TAU/6.
+				var d=Vector3(sin(a),.26,cos(a))*.056
+				var w=d.cross(Vector3.UP)*.29
+				k.tri(p,p+d-w,p+d+w,Vector3.UP,Color("dba043" if j%2 else "eee1ba"))
+	shrubs.append(k.bake(windmat))
+
+func fern():
+	var k=Kit.new()
+	for j in 9:
+		var a=j*2.4
+		var dir=Vector3(sin(a),0.,cos(a))
+		var size_=.36+.11*sin(7.*j)
+		var root=Vector3.DOWN*.06
+		var arch=root+dir*size_*.36+Vector3.UP*size_*.76
+		var tip=root+dir*size_+Vector3.UP*size_*.64
+		var side=dir.cross(Vector3.UP)
+		var green=Color("53632d").darkened(.18*sin(a))
+		k.face(root-side*.009,root+side*.009,arch+side*.007,arch-side*.007,dir,green)
+		k.tri(arch-side*.008,arch+side*.008,tip,Vector3.UP,green)
+		for i in 6:
+			var t=i/6.
+			var stem=arch.lerp(tip,t)
+			for s in [-1,1]:
+				var end=stem+(side*s+dir*.62)*size_*(.25-.16*t)
+				k.tri(stem,stem+dir*.051,end,Vector3.UP,green.lightened(.12*t))
 	shrubs.append(k.bake(windmat))
 
 func rushes():
@@ -158,56 +203,72 @@ func scatter(n,origin,dry,city):
 		mi.reset_physics_interpolation()
 
 func set_detail(mi):
-	mi.visibility_range_end=[26,53,82][density]
+	# The whole tile is culled only once its closest corner is past the
+	# shader fade, avoiding grass appearing in blocks when crossing a boundary.
+	mi.visibility_range_end=GRASS_RANGE[density]+47.
 	mi.multimesh.visible_instance_count=int(mi.multimesh.instance_count*[.33,.77,1.0][density])
 
 func plant(parent,p,height,variant):
-	var id="spruce"+str(variant)
-	if not Kit.library.has(id):
-		var m=Kit.new()
-		var r=RandomNumberGenerator.new()
-		r.seed=34+variant
-		if variant<4:
-			m.tube(Vector3.ZERO,Vector3.UP*.85,.035,.012,"594238")
-			var needle=Color(["283f31","3b533e","283f39","415a40"][variant])
-			for tier in 10:
-				var y=.19+tier*.081
-				var width=.265*(1.-tier*.092)
-				var branches=8-tier/3
-				for j in branches:
-					var a=j*TAU/branches+tier*2.4+r.randf_range(-.18,.18)
-					var dir=Vector3(sin(a),0,cos(a))
-					var side=dir.cross(Vector3.UP)
-					var reach=width*r.randf_range(.71,1.18)
-					var base=Vector3.UP*(y+r.randf_range(-.016,.016))
-					var tip=base+dir*reach-Vector3.UP*reach*.32
-					var top=base+Vector3.UP*width*.61
-					var shade=needle.lightened(tier*.011).darkened(r.randf()*.19)
-					for s in [-1,1]:
-						var wing=base+(dir*.49+side*s*.32-Vector3.UP*.22)*reach
-						m.tri(top,tip,wing,Vector3.UP,shade)
-						m.tri(base,wing,tip,Vector3.DOWN,shade.darkened(.34))
-						var tuft=wing+(dir*.28+side*s*.07-Vector3.UP*.18)*reach
-						m.tri(wing,tuft,tip+Vector3.UP*.085*reach,Vector3.UP,shade.lightened(.04))
-						m.tri(top,wing,base,side*s,shade.darkened(.18))
-			m.tube(Vector3.UP*.84,Vector3.UP*1.025,.047,0,needle,8)
-		else:
-			m.tube(Vector3.ZERO,Vector3.UP*.72,.05,.024,"59433b")
-			var col=["a75e32","bb883d","607044"][variant-4]
-			for j in 7:
-				var a=j*2.4
-				var end=Vector3(cos(a)*.22,r.randf_range(.5,.75),sin(a)*.22)
-				m.tube(Vector3.UP*.28,end,.022,.01,"594238",5)
-				for tw in 3:
-					var off=Vector3(cos(a+tw*2.09)*.098,tw*.062,sin(a+tw*2.09)*.098)
-					m.blob(end+off,Vector3(.159,.167,.155),Color(col).darkened(r.randf()*.28),j+tw)
-			m.blob(Vector3.UP*.81,Vector3(.33,.29,.33),Color(col).lightened(.09),variant)
-		Kit.library[id]=m.bake()
-	var tree=Kit.instance(parent,id,p)
+	# The highway set places trees individually in its own coordinate system.
+	var tree=Kit.show_mesh(parent,grove.tree(variant),p)
 	tree.scale=Vector3.ONE*height
 	tree.rotation.y=p.x
 	tree.reset_physics_interpolation()
 	shadow(parent,p,height*.39,height*.39)
+
+func queue_tree(parent,p,height,variant):
+	if not parent.has_meta("grove"): parent.set_meta("grove",{})
+	var groups=parent.get_meta("grove")
+	if not groups.has(variant): groups[variant]=[]
+	var rotation_=Basis(Vector3.UP,p.x)
+	groups[variant].append(Transform3D(rotation_.scaled(Vector3.ONE*height),p))
+
+func forest_batch(parent,origin,mesh,instances):
+	var mm=MultiMesh.new()
+	mm.transform_format=MultiMesh.TRANSFORM_3D
+	mm.mesh=mesh
+	mm.instance_count=instances.size()
+	for i in instances.size():
+		var tr=instances[i]
+		tr.origin-=origin
+		mm.set_instance_transform(i,tr)
+	var mi=MultiMeshInstance3D.new()
+	mi.multimesh=mm
+	mi.position=origin
+	mi.extra_cull_margin=.26
+	parent.add_child(mi)
+	mi.reset_physics_interpolation()
+	return mi
+
+func finish_grove(parent,origin):
+	if not parent.has_meta("grove"): return
+	var groups=parent.get_meta("grove")
+	parent.remove_meta("grove")
+	var contacts=[]
+	var floor_plants=[]
+	for kind in groups:
+		forest_batch(parent,origin,grove.tree(kind),groups[kind])
+		for tr in groups[kind]:
+			var p=tr.origin
+			var radius=tr.basis.y.length()*.302
+			# Match the slope of the terrain beneath the trunk.
+			var x=Vector3.RIGHT*radius
+			var z=Vector3.BACK*radius
+			x.y=(land.height(p+x)-land.height(p-x))*.5
+			z.y=(land.height(p+z)-land.height(p-z))*.5
+			contacts.append(Transform3D(Basis(x,Vector3.UP,z),p+Vector3.UP*.019))
+			for j in 4:
+				var a=p.x*1.3+j*2.4
+				var spot=land.snap(p+Vector3(cos(a),0.,sin(a))*(.58+.314*j))
+				var size_=1.12+.44*sin(a*7.4)
+				floor_plants.append(Transform3D(Basis(Vector3.UP,a).scaled(Vector3.ONE*size_),spot))
+	var ao=forest_batch(parent,origin,contact,contacts)
+	ao.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ao.visibility_range_end=79
+	var herbs=forest_batch(parent,origin,shrubs[7],floor_plants)
+	herbs.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	herbs.add_to_group("meadow")
+	set_detail(herbs)
 
 func mesa(parent,p,h):
 	var key="stone"+str(int(absf(p.x))%4)
@@ -215,10 +276,10 @@ func mesa(parent,p,h):
 		var k=Kit.new()
 		for j in 5:
 			var pos=Vector3(.28*cos(j*1.43),.07,.28*sin(j*1.43))
-			k.blob(pos,Vector3(.27,.18,.22),"94735e" if j%2 else "72574a",j+int(abs(p.x)),11)
+			k.blob(pos,Vector3(.27,.18,.22),"94735e60" if j%2 else "72574a60",j+int(abs(p.x)),11)
 		for layer in 3:
 			var w=.49-.063*layer
-			k.blob(Vector3(.035*layer,.101+layer*.112,-.014*layer),Vector3(w,.245,w*.92),["634e41","836353","986f52"][layer],int(abs(p.z))+layer,13)
+			k.blob(Vector3(.035*layer,.101+layer*.112,-.014*layer),Vector3(w,.245,w*.92),["634e4160","83635360","986f5260"][layer],int(abs(p.z))+layer,13)
 		Kit.library[key]=k.bake()
 	var rock=Kit.instance(parent,key,p)
 	rock.scale=Vector3.ONE*h

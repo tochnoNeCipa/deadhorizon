@@ -166,7 +166,10 @@ func lighting():
 	sky_mat.set_shader_parameter("dusk",.83)
 	sky_mat.set_shader_parameter("storm",.5 if night else .065)
 	env.sky.sky_material=sky_mat
-	env.reflected_light_source=Environment.REFLECTION_SOURCE_DISABLED
+	env.sky.radiance_size=Sky.RADIANCE_SIZE_64
+	env.sky.process_mode=Sky.PROCESS_MODE_QUALITY
+	sky_mat.set_shader_parameter("layers",g.quality)
+	env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY if g.quality>0 and not mine else Environment.REFLECTION_SOURCE_DISABLED
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color=Color("adc6e4" if not night else "99b1d8")
 	env.ambient_light_energy=.21 if mine else (.48 if night else .69)

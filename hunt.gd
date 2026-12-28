@@ -450,6 +450,7 @@ func step(b,m,d,dist,close):
 	var drag=1. if giant else 1.-actor.flinch*.7
 	b.velocity=dir.normalized()*speed*drag+Vector3.DOWN*3.
 	b.move_and_slide()
+	g.traces.step(g,b,true)
 	if rushing:
 		var lane=RUN_WIDTH if giant else 1.55
 		var contact=b.position.distance_to(g.hero.position)<=lane

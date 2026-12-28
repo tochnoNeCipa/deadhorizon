@@ -45,6 +45,10 @@ var stance=0.
 var hero=CharacterBody3D.new()
 var cam=Camera3D.new()
 var env=Environment.new()
+var atmosphere=preload("res://art/atmosphere.gd").new()
+var traces=preload("res://art/traces.gd").new()
+var saturation=0.
+var speed_blur=true
 var sun=DirectionalLight3D.new()
 var gun
 var air_life=preload("res://art/air.gd").new()
@@ -208,6 +212,7 @@ func _ready():
 	add_child(air_life)
 	air_life.follow(hero)
 	for t in towers: lamps.append(mast(t))
+	atmosphere.install_grid(self)
 	relay_yards()
 	checkpoint(home)
 	add_child(sparks)
@@ -219,8 +224,8 @@ func _ready():
 	add_child(print_layer)
 	print_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	print_layer.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	print_layer.material=ShaderMaterial.new()
-	print_layer.material.shader=preload("res://art/press.gdshader")
+	atmosphere.install(self)
+	traces.setup(self)
 	add_child(hud)
 	ui=preload("res://interface.gd").new()
 	ui.g=self
@@ -294,6 +299,7 @@ func draw_map():
 
 func set_mode(mode):
 	state=mode
+	atmosphere.motion(self)
 	fort.cancel()
 	field.primed=false
 	raid.alarm.stream_paused=mode!="play"
@@ -437,7 +443,7 @@ func _input(e):
 	if key==KEY_F4 and state!="closing":
 		if quality>0: ink_enabled=not ink_enabled
 		apply_options()
-		if state=="play": say("Обводка    /    "+("Вкл" if print_layer.visible else "Выкл"))
+		if state=="play": say("Обводка    /    "+("Вкл" if quality>0 and ink_enabled else "Выкл"))
 		return
 	if menu.visible and key in [KEY_F6,KEY_F7,KEY_F8]:
 		if key==KEY_F6: quality=(quality+1)%3
@@ -670,7 +676,7 @@ func interact():
 			var i=towers.find(target)
 			fixed.append(i)
 			lamps[i].material_override=Kit.glow(mint)
-			say("В эфире • "+names[i])
+			say("Северная ТЭЦ    /    Фонари квартала запитаны" if i==1 else "В эфире • "+names[i])
 			for j in 4:
 				for trial in 9:
 					var spot=target+Vector3(19,0,0).rotated(Vector3.UP,j*PI*.5+trial*.17)
@@ -840,7 +846,7 @@ func sky():
 	var day=smoothstep(-.45,.36,cos(phase))
 	var dusk=maxf(1.-smoothstep(.12,.92,absf(cos(phase))),.43*(1.-smoothstep(0.,.8,absf(sin(phase)))))
 	var mist=smoothstep(.12,.88,sin(clock*.055-1.6))
-	var solar=Vector3(-.43+.63*sin(phase),.21+.14*cos(phase),-1).normalized()
+	var solar=Vector3(-.36+1.22*sin(phase),.31+.45*maxf(0.,cos(phase)),-1.).normalized()
 	var air=env.sky.sky_material
 	air.set_shader_parameter("solar",solar)
 	air.set_shader_parameter("hours",clock)
@@ -848,17 +854,15 @@ func sky():
 	air.set_shader_parameter("dusk",dusk)
 	air.set_shader_parameter("storm",mist)
 	wetness=mist
-	Kit.palette.set_shader_parameter("rain",mist)
-	Kit.palette.set_shader_parameter("evening",clampf(1.-day+.45*dusk+.2*mist,0.,1.))
-	for pl in surfaces.values(): pl.set_shader_parameter("wet",wetness)
-	env.fog_density=.009+mist*.034
-	env.fog_light_color=Color("282949").lerp(Color("e9bfa1").lerp(Color("e5ad90"),dusk).lerp(Color("657897"),mist),day)
-	env.ambient_light_energy=.34+day*.35
-	sun.look_at(solar*-10.,Vector3.UP)
-	sun.light_energy=(.19+day*1.14)*(1-.68*mist)
-	sun.shadow_opacity=.93-.58*mist
-	sun.light_color=Color("98aeff").lerp(Color("ffe2bf").lerp(Color("ffac7b"),dusk),day)
-	env.ambient_light_color=Color("8593b0").lerp(Color("bec8d1"),day)
+	# Derive both wetting and drying from the saved clock. A shower ends
+	# before the water in depressions evaporates.
+	var cycle=fposmod(clock*.055-1.6,TAU)
+	saturation=smoothstep(.53,.98,mist) if cycle<PI*.5 else 1.-smoothstep(2.14,4.24,cycle)
+	Kit.palette.set_shader_parameter("rain",maxf(.78*saturation,mist))
+	Kit.palette.set_shader_parameter("evening",clampf(1.-day+.28*dusk+.18*mist,0.,1.))
+	atmosphere.lighting(self,solar,day,dusk,mist)
+	rain.mesh.material.set_shader_parameter("strength",smoothstep(.52,.89,mist))
+	rain.mesh.material.set_shader_parameter("daylight",day)
 	if state=="play" and mist>.72 and clock>=next_storm:
 		storm_start=clock
 		next_storm=clock+16.+3.*sin(clock)
@@ -938,6 +942,8 @@ func _physics_process(d):
 	if driving: drive(d)
 	else: hero.move_and_slide()
 	rover.update(self,d)
+	traces.tick(self,d)
+	atmosphere.motion(self)
 	for person in locals:
 		if hero.position.distance_to(person.global_position)<36:
 			person.animate(d,0,9)
@@ -952,6 +958,7 @@ func _physics_process(d):
 	hero.position.z=clampf(hero.position.z,-500,500)
 	var p=hero.position
 	stream(p)
+	atmosphere.surfaces(self)
 	supplies.tick(d)
 	field.tick(d)
 	if cock_delay>0.:
@@ -1027,9 +1034,12 @@ func _physics_process(d):
 	boss_bar.text=hunt.boss_caption()
 	if defense==0 and nearest<18 and foes.has(boss): goal="Убей Тарана"
 	var distance=p.distance_to(car.position)
-	rain.emitting=env.fog_density>.031 and (driving or get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p+Vector3.UP*2,p+Vector3.UP*7,1,[hero.get_rid()])).is_empty())
+	rain.emitting=wetness>.52 and (driving or get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p+Vector3.UP*2,p+Vector3.UP*7,1,[hero.get_rid()])).is_empty())
 	rain.visible=rain.emitting
-	ui.weather="ДОЖДЬ" if env.fog_density>.031 else "ТУМАН" if env.fog_density>.018 else "ЯСНО"
+	# Lead the emitter on fast drives so droplets reach the road around the camera.
+	var advance=car.velocity*.29 if driving else Vector3.ZERO
+	rain.position=Vector3.UP*6.+hero.basis.inverse()*advance
+	ui.weather="ДОЖДЬ" if wetness>.52 else "ТУМАН" if wetness>.22 else "ЯСНО"
 	if driving:
 		prompt="T    Заправить за 2 детали" if fuel<10 else ""
 		if garage.tow<0.: prompt=""
@@ -1062,7 +1072,7 @@ func save_run(notify=true):
 	var zombies=[]
 	for b in foes: zombies.append([b.position,foes[b],runners.has(b),b==boss,b.get_meta("mind").store(b),b.get_node("Model").mode,b.get_node("Model").outfit])
 	clips[weapon]=mag
-	var gear={"level":profiles.level,"completed":profiles.completed,"relay":relay.store(),"arsenal":arsenal.store(),"step_lock":step_lock,"rescue":sos.store(),"raid":raid.store(),"garage":[garage.found,garage.charge,garage.depleted],"rammed":rammed,"stops":map_view.stops,"roads":map_view.nav.roads,"pin":map_view.pin,"pin_name":map_view.name_pin,"bolts":bolts,"cargo":supplies.store(),"field":field.store(),"chase":rover.chase,"loading":loading,"cock":cock_delay,"cooldown":cooldown}
+	var gear={"dirt":rover.dirt_load,"level":profiles.level,"completed":profiles.completed,"relay":relay.store(),"arsenal":arsenal.store(),"step_lock":step_lock,"rescue":sos.store(),"raid":raid.store(),"garage":[garage.found,garage.charge,garage.depleted],"rammed":rammed,"stops":map_view.stops,"roads":map_view.nav.roads,"pin":map_view.pin,"pin_name":map_view.name_pin,"bolts":bolts,"cargo":supplies.store(),"field":field.store(),"chase":rover.chase,"loading":loading,"cock":cock_delay,"cooldown":cooldown}
 	var extra=[weapon,clips,car.transform,fuel,driving,cabins,stage,upload,tokens,perks,pulse,broken,gear]
 	var ok=profiles.write([hero.position,hero.rotation.y,cam.rotation.x,hp,energy,food,scrap,meds,meals,rounds,mag,kills,fixed,clock,taken,defense,structures,zombies,shotgun,spare_mag,light.visible,extra])
 	var info="Сохранено    /    Слот %d"%(profiles.slot+1) if ok else "Ошибка записи"
@@ -1174,6 +1184,7 @@ func restore():
 		if gear.has("raid"): raid.restore(gear.raid)
 		if gear.has("garage"): garage.restore(gear.garage)
 		rammed=gear.get("rammed",0)
+		rover.dirt_load=clampf(gear.get("dirt",.08),0.,1.)
 		map_view.pin=gear.get("pin")
 		map_view.stops=gear.get("stops",[])
 		map_view.nav.roads=gear.get("roads",true)
@@ -1214,6 +1225,8 @@ func restore():
 			items[pos].queue_free()
 			items.erase(pos)
 	set_mode("play")
+	sky()
+	atmosphere.surfaces(self)
 	if old: say("Перенесено из старой версии    /    F5 для записи")
 	elif path.ends_with(".bak"): say("Загружена резервная копия")
 
@@ -1327,16 +1340,27 @@ func drive(d):
 	var accel=down(KEY_W)-down(KEY_S) if not brake and fuel>0 else 0.
 	var ford=car.position.y<-.48
 	garage.throttle(d,not ford and accel>0. and speed>4.)
-	var top_speed=8. if ford else (35. if garage.boosting else 26.)
+	# Smooth shoulder transition. Grip affects braking and lateral recovery,
+	# never damage thresholds or the low-speed escape from a horde.
+	var loose=smoothstep(2.65,4.65,Roads.contact_distance(car.position))
+	var grip=1.-.13*saturation-loose*(.13+.14*saturation)
+	var top_speed=8. if ford else (35. if garage.boosting else 26.)*(1.-loose*(.09+.09*saturation))
 	var decel=35. if down(KEY_SPACE)>0 else (16. if handbrake else 12.)
 	if garage.boosting: decel=21.
+	if not ford:
+		if brake or accel*speed<0.: decel*=grip
+		elif accel==0.: decel*=1.+loose*.23
+		else: decel*=lerpf(.5,1.,grip)
 	speed=move_toward(speed,accel*(top_speed if accel>0 else (5. if ford else 9.)),d*decel)
 	var turn=(down(KEY_A)-down(KEY_D))*clampf(speed/5.,-1.,1.)
 	var yaw=turn*(2.55 if handbrake else 1.6)*d
 	car.rotate_y(yaw)
 	# The wheels change heading before the vehicle regains traction.
-	if handbrake: slip=clampf(slip-yaw,-.8,.8)
-	slip=move_toward(slip,0.,d*(.7 if handbrake else 3.8))
+	if handbrake:
+		slip=move_toward(clampf(slip-yaw,-.8,.8),0.,d*.7*grip)
+	else:
+		var drift=-turn*(.034+.36*(1.-grip))*smoothstep(6.,24.,absf(speed))
+		slip=move_toward(slip,drift,d*3.8*grip)
 	if absf(speed)<2.: slip=0.
 	car.velocity=-car.basis.z.rotated(Vector3.UP,slip)*speed
 	var start=car.position
@@ -1672,6 +1696,7 @@ func presentation():
 	tips=cfg.get_value("hud","tips",true)
 	auto_films=cfg.get_value("cinema","auto",true)
 	film.captions=clampi(cfg.get_value("cinema","font",1),0,2)
+	speed_blur=cfg.get_value("video","speed_blur",true)
 	ink_enabled=cfg.get_value("video","outline19",false)
 	gun.reduced=cfg.get_value("video","stable",false)
 	quality=clampi(cfg.get_value("video","level",1),0,2)
@@ -1681,8 +1706,7 @@ func presentation():
 func apply_options():
 	density=quality
 	Kit.palette.set_shader_parameter("detail",quality>0)
-	print_layer.visible=ink_enabled and quality>0
-	print_layer.material.set_shader_parameter("strength",.82 if quality==1 else 1.0)
+	atmosphere.configure(self)
 	for mi in get_tree().get_nodes_in_group("meadow"): set_detail(mi)
 	sun.shadow_enabled=quality>0
 	sun.directional_shadow_max_distance=85 if quality==2 else 45
@@ -1703,6 +1727,7 @@ func apply_options():
 	cfg.set_value("hud","tips",tips)
 	cfg.set_value("cinema","auto",auto_films)
 	cfg.set_value("cinema","font",film.captions)
+	cfg.set_value("video","speed_blur",speed_blur)
 	cfg.set_value("video","outline19",ink_enabled)
 	cfg.set_value("video","level",quality)
 	cfg.set_value("video","stable",gun.reduced)

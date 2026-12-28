@@ -28,7 +28,15 @@ var torch_power=0.
 var display
 var indicators=[]
 var tuning=[]
-var roll=0.0
+var wheel_angle=[0.,0.,0.,0.]
+var springs=Vector3.ZERO
+var spring_speed=Vector3.ZERO
+var wheel_fx=preload("res://art/wheel_fx.gd").new()
+var body_mesh
+var paint
+var dirt_load=.08
+var shafts=[]
+var scatter=ShaderMaterial.new()
 var last_speed=0.0
 var suspension=0.0
 var steer=0.0
@@ -124,7 +132,24 @@ func _ready():
 	for x in [-.56,-.21,.21,.56]:
 		k.bar(Vector3(x,2.097,-.788),Vector3(x,2.097,-.894),.119,DARK,10)
 		k.bar(Vector3(x,2.097,-.89),Vector3(x,2.097,-.91),.094,BONE,10)
-	k.attach(chassis)
+	# Ladder frame, rear recovery clevises, mudguards and lamp cages.
+	for side in [-1,1]:
+		var x=.556*side
+		k.box(Vector3(x,.29,0),Vector3(.086,.089,3.71),DARK,.01)
+		for z in [-.819,1.818]:
+			k.box(Vector3(side*.94,.286,z),Vector3(.35,.37,.044),BLACK,.009,Vector3(-.134,0,0))
+			k.box(Vector3(side*.94,.21,z+.036),Vector3(.264,.017,.012),STEEL)
+		for dir in [-1,1]:
+			k.bar(Vector3(x+.061*dir,.395,2.164),Vector3(x+.061*dir,.275,2.23),.018,METAL)
+		k.bar(Vector3(x-.061,.275,2.23),Vector3(x+.061,.275,2.23),.018,METAL)
+		for j in 4:
+			k.bar(Vector3(side*.751,.636+.119*j,2.169),Vector3(side*.958,.636+.119*j,2.169),.007,STEEL,6)
+		k.bar(Vector3(side*.958,.626,2.164),Vector3(side*.958,1.004,2.164),.013,DARK)
+	for j in 5:
+		k.box(Vector3(0,1.343+.091*j,2.036),Vector3(1.45,.004,.004),"3c3735")
+	k.bar(Vector3(-.33,1.251,2.06),Vector3(-.509,1.52,2.071),.014,DARK)
+	k.bar(Vector3(-.729,1.55,2.068),Vector3(-.212,1.48,2.068),.012,BLACK)
+	body_mesh=k.attach(chassis)
 	var glass=Kit.new()
 	glass.box(Vector3(0,1.512,-.854),Vector3(1.76,.793,.037),GLASS,0,Vector3(.32,0,0))
 	for side in [-1,1]: glass.box(Vector3(.896*side,1.46,.39),Vector3(.042,.6,2.31),GLASS)
@@ -169,6 +194,11 @@ func _ready():
 			axle.append(knuckle)
 	var spare=Kit.show_mesh(chassis,tire,Vector3(.21,1.069,2.207))
 	spare.rotation.y=PI/2
+	for z in [-1.315,1.315]:
+		var differential=Kit.new()
+		differential.bar(Vector3(-.87,.384,z),Vector3(.87,.384,z),.07,STEEL,12)
+		differential.oval(Vector3(0,.384,z),Vector3(.214,.166,.195),DARK)
+		differential.attach(self)
 	for i in 2:
 		var lamp=SpotLight3D.new()
 		add_child(lamp)
@@ -301,8 +331,12 @@ func illumination(g,speed):
 	brake.visible=braking
 	reverse.visible=on_board and speed<-.18
 	backup.visible=reverse.visible
+	var beams=lit and g.quality>0 and not back_cam
+	if beams:
+		scatter.set_shader_parameter("haze",(.013+.026*g.wetness)*(1.23 if high else 1.))
 	for i in 2:
 		var beam=lamps[i]
+		shafts[i].visible=beams
 		var dual=g.quality>0
 		beam.visible=lit and (dual or i==0)
 		if not beam.visible: continue
@@ -340,14 +374,9 @@ func update(g,d):
 	steer=lerpf(steer,(g.down(KEY_A)-g.down(KEY_D))*.45 if g.driving else 0.,1.-exp(-10.*d))
 	illumination(g,speed)
 	for i in tuning.size(): tuning[i].visible=i<g.garage.found.size()
-	roll=fmod(roll-speed*d/.433,TAU)
-	for i in 4:
-		if i<2: axle[i].rotation.y=steer
-		axle[i].get_child(0).rotation.x=roll
-	suspension=lerpf(suspension,clampf(speed-last_speed,-.3,.3)*.06,1.-exp(-6.*d))
+	ride_motion(g,d,speed)
+	update_finish(g)
 	last_speed=speed
-	chassis.rotation=Vector3(suspension,0,steer*speed*.004-g.slip*.06)
-	chassis.position.y=sin(g.clock*16.)*minf(.012,absf(speed)*.00063)
 	camera_motion(g,d)
 	screen.visible=g.driving and not chase and not back_cam
 	city_glass.visible=not screen.visible
@@ -356,7 +385,60 @@ func update(g,d):
 var chase=false
 var boom
 var tail_view
-var spray=[]
+
+# Weighted body displacement, pitch and roll over four separate contacts.
+# Suspension travel is cosmetic. The gameplay collider follows the road plane.
+func ride_motion(g,d,speed):
+	var goal=Vector3.ZERO
+	var loose_sum=0.
+	var water_sum=0.
+	var braking=g.handbrake and g.driving
+	var transfer=clampf((speed-last_speed)/maxf(.001,d),-38.,38.) if g.driving else 0.
+	var frame=global_transform
+	for i in 4:
+		var hub=axle[i]
+		var at=hub.position
+		var side=signf(at.x)
+		var wheel=frame*Vector3(at.x,0.,at.z)
+		var surface=g.land.height(wheel)
+		var loose=smoothstep(2.92,4.5,g.Roads.contact_distance(wheel))
+		var depth=clampf(-.48-surface,0.,.94)
+		loose_sum+=loose
+		water_sum+=depth
+		# World-anchored corrugations reach the rear axle after the front.
+		var tread=sin(3.2*wheel.x+4.1*wheel.z)*sin(1.57*wheel.z-2.17*wheel.x)
+		var travel=(surface-wheel.y)/maxf(.65,frame.basis.y.y)+tread*(.004+loose*.03)
+		travel=clampf(travel,-.117,.089)
+		hub.position.y=.432+travel
+		goal+=Vector3(travel,-signf(at.z)*travel/1.315,side*travel/.922)*.25
+		var turn_factor=1.+.35*side*tan(steer)
+		if i<2: hub.rotation.y=atan(tan(steer)/turn_factor)
+		if not braking or i<2:
+			wheel_angle[i]=fmod(wheel_angle[i]-speed*turn_factor*d/.433,TAU)
+		hub.get_child(0).rotation.x=wheel_angle[i]
+		wheel_fx.contact(i,g,hub.position,loose,depth)
+	goal.y+=clampf(transfer*.0019,-.059,.042)
+	goal.z-=clampf(steer*absf(speed)*.005-g.slip*.035,-.067,.067)
+	# Implicit damped spring remains stable on long physics steps.
+	spring_speed=(spring_speed+(goal-springs)*d*202.)/(1.+d*18.+d*d*202.)
+	springs+=spring_speed*d
+	suspension=clampf(springs.y,-.066,.052)
+	chassis.rotation=Vector3(suspension,0,clampf(springs.z,-.074,.074))
+	chassis.position.y=springs.x
+	var mud_rate=loose_sum*.25*absf(speed)*(.0015+.004*g.saturation)
+	var wash_rate=g.wetness*.015+water_sum*.15
+	dirt_load=clampf(dirt_load+d*(mud_rate-wash_rate),0.,1.)
+
+func update_finish(g):
+	# Copy weather and lighting uniforms, keep this vehicle's dirt local.
+	if not paint:
+		paint=Kit.palette.duplicate()
+		body_mesh.material_override=paint
+	for key in [&"rain",&"evening",&"detail",&"bounce"]:
+		paint.set_shader_parameter(key,Kit.palette.get_shader_parameter(key))
+	paint.set_shader_parameter("grime",dirt_load if g.quality>0 else 0.)
+
+
 func camera_setup(env):
 	rear_view=Camera3D.new()
 	add_child(rear_view)
@@ -379,41 +461,17 @@ func camera_setup(env):
 	tail_view.near=.12
 	boom.set_process_internal(false)
 	boom.set_physics_process_internal(false)
-	for side in [-1,1]:
-		var dust=CPUParticles3D.new()
-		add_child(dust)
-		dust.position=Vector3(side*.88,.105,1.6)
-		dust.amount=24
-		dust.lifetime=.48
-		dust.direction=Vector3(.17*side,.21,1.)
-		dust.gravity=Vector3.DOWN
-		dust.initial_velocity_min=1.7
-		dust.initial_velocity_max=3.9
-		dust.spread=16
-		dust.scale_amount_min=.45
-		dust.scale_amount_max=1.42
-		dust.mesh=QuadMesh.new()
-		dust.mesh.size=Vector2.ONE*.61
-		var m=StandardMaterial3D.new()
-		var alpha=GradientTexture2D.new()
-		alpha.fill=GradientTexture2D.FILL_RADIAL
-		alpha.fill_from=Vector2(.5,.5)
-		alpha.fill_to=Vector2(.5,1.)
-		alpha.gradient=Gradient.new()
-		alpha.gradient.colors=PackedColorArray([Color.WHITE,Color(1,1,1,0)])
-		m.albedo_texture=alpha
-		m.billboard_mode=BaseMaterial3D.BILLBOARD_ENABLED
-		m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.blend_mode=BaseMaterial3D.BLEND_MODE_MIX
-		m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.vertex_color_use_as_albedo=true
-		dust.mesh.material=m
-		var ramp=Gradient.new()
-		ramp.colors=PackedColorArray([Color(1,1,1,.22),Color(1,1,1,0)])
-		dust.color_ramp=ramp
-		dust.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		dust.emitting=false
-		spray.append(dust)
+	# This path only runs for the playable vehicle, never the cinematic prop.
+	wheel_fx.setup(self)
+	scatter.shader=preload("res://art/headlamp.gdshader")
+	var cone=Kit.new()
+	cone.tube(Vector3.ZERO,Vector3.FORWARD*17.,.16,4.075,Color.WHITE,20)
+	var volume=cone.bake(scatter)
+	for lamp in lamps:
+		var shaft=Kit.show_mesh(lamp,volume)
+		shaft.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		shaft.hide()
+		shafts.append(shaft)
 
 func camera_toggle(on,g):
 	chase=on
@@ -449,6 +507,3 @@ func camera_motion(g,d):
 		g.cam.rotation.y=lerpf(g.cam.rotation.y,turn*.31,1.-exp(-7.*d))
 		g.cam.rotation.x=rotation.x-.121+(0. if reduced else suspension*.52)
 		rear_view.rotation.y=PI+turn*.24
-	for ps in spray:
-		ps.emitting=chase and absf(g.speed)>6 and g.quality>0
-		ps.mesh.material.albedo_color=Color("acd5e1") if g.wetness>.54 or g.car.position.y<-.48 else Color("c7ac82")
