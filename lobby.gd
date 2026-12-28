@@ -4,7 +4,7 @@ var chosen=0
 var slots=[]
 var badge=preload("res://art/badge.gd").new()
 var note=""
-var config_items=["Графика","Обводка","Покачивание","Звук","Громкость","Чувствительность","Полный экран","Подсказки","Ограничение FPS"]
+var config_items=["Графика","Обводка","Покачивание","Звук","Громкость","Чувствительность","Полный экран","Подсказки","Ограничение FPS","Сюжетные сцены","Субтитры"]
 
 func _ready():
 	super()
@@ -38,7 +38,7 @@ func _draw():
 	var paused=g.state=="pause"
 	var end=g.state=="win"
 	var dead=g.state=="dead"
-	words(50,696,"DEAD HORIZON    /    1.0     •     КОРДОН 07",13,MUTED,415,true)
+	words(50,696,"DEAD HORIZON    /    1.1     •     КОРДОН 07",13,MUTED,415,true)
 	match section:
 		"home":
 			var subtitle="Четыре вышки. Один коридор эвакуации."
@@ -84,10 +84,10 @@ func _draw():
 			button(9,53,360,423,49,"Отмена","Esc")
 		"settings":
 			header("Настройки")
-			var vals=[["Экономная","Обычная","Высокая"][g.quality],"Недоступно" if not g.quality else yes(g.ink_enabled),"Минимум" if g.gun.reduced else "Обычное",yes(g.sound_on),str(g.volume)+"%",str(g.sensitivity)+"%",yes(g.fullscreen),yes(g.tips),["Без лимита","30","60","90","120"][g.limit_fps]]
+			var vals=[["Экономная","Обычная","Высокая"][g.quality],"Недоступно" if not g.quality else yes(g.ink_enabled),"Минимум" if g.gun.reduced else "Обычное",yes(g.sound_on),str(g.volume)+"%",str(g.sensitivity)+"%",yes(g.fullscreen),yes(g.tips),["Без лимита","30","60","90","120"][g.limit_fps],yes(g.auto_films),["Мелкие","Обычные","Крупные"][g.film.captions]]
 			for j in config_items.size():
-				button(j,53,137+j*48,435,42,config_items[j],str(vals[j]))
-			button(9,53,584,435,45,"Назад","Esc")
+				button(j,53,130+j*41,435,36,config_items[j],str(vals[j]))
+			button(99,53,586,435,45,"Назад","Esc")
 			words(53,657,"← →   Изменить      Настройки сохраняются сразу",14,MUTED,439)
 
 func yes(flag):
@@ -109,6 +109,8 @@ func adjust(delta):
 		6: g.fullscreen=not g.fullscreen
 		7: g.tips=not g.tips
 		8: g.limit_fps=posmod(g.limit_fps+delta,5)
+		9: g.auto_films=not g.auto_films
+		10: g.film.captions=posmod(g.film.captions+delta,3)
 	g.apply_options()
 
 func command(key):
@@ -119,7 +121,7 @@ func command(key):
 		else: open()
 	elif key in [KEY_UP,KEY_W]: move_selection(-1)
 	elif key in [KEY_DOWN,KEY_S]: move_selection(1)
-	elif section=="settings" and selection!=9 and key in [KEY_LEFT,KEY_RIGHT]: adjust(-1 if key==KEY_LEFT else 1)
+	elif section=="settings" and selection!=99 and key in [KEY_LEFT,KEY_RIGHT]: adjust(-1 if key==KEY_LEFT else 1)
 	elif key in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]: activate(selection)
 	elif key==KEY_Q and section=="home": activate(4)
 
@@ -132,7 +134,7 @@ func start_run():
 
 func activate(id):
 	if g.state=="closing": return
-	if id==9:
+	if id==99 or (id==9 and section!="settings"):
 		command(KEY_ESCAPE)
 		return
 	match section:

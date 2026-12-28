@@ -5,6 +5,8 @@ var sos=preload("res://rescue.gd").new()
 var profiles=preload("res://profiles.gd").new()
 var arsenal=preload("res://arsenal.gd").new()
 var relay=preload("res://campaign.gd").new()
+var film=preload("res://cinema/director.gd").new()
+var auto_films=true
 var journal=preload("res://journal.gd").new()
 var tuner=preload("res://tuner.gd").new()
 var volume=80
@@ -277,7 +279,7 @@ func _ready():
 	settlement()
 	sos.setup(self)
 	relay.setup(self)
-	for screen in [arsenal,journal,tuner]:
+	for screen in [arsenal,journal,tuner,film]:
 		screen.g=self
 		hud.add_child(screen)
 	add_child(evac)
@@ -301,6 +303,7 @@ func set_mode(mode):
 		var voice=b.get_node("Model").voice
 		if voice: voice.stream_paused=mode!="play"
 	if mode=="win":
+		evac.depart_time=0.
 		launch_cam.position=home+Vector3(-7.,4.,-15.)
 		launch_cam.look_at(home+Vector3(-5.,9.8,-30.5))
 		launch_cam.make_current()
@@ -356,6 +359,7 @@ func begin_run():
 	set_mode("play")
 	relay.welcome()
 	save_run(false)
+	film.play("road")
 
 func free_roam():
 	evac.hide()
@@ -372,10 +376,11 @@ func quit_game():
 
 func leave_scene(next_run=""):
 	if state=="closing": return
+	if state=="film": film.release_stage()
 	state="closing"
 	set_process_input(false)
 	menu.mouse_filter=Control.MOUSE_FILTER_STOP
-	var players=[motor,wind,boots,sfx,click,raid.alarm,field.ping,thunder,sos.whir,evac.engine]
+	var players=[motor,wind,boots,sfx,click,raid.alarm,field.ping,thunder,sos.whir,evac.engine]+film.audio.voices()
 	for b in foes:
 		var voice=b.get_node("Model").voice
 		if voice: players.append(voice)
@@ -401,11 +406,15 @@ func leave_scene(next_run=""):
 func _notification(what):
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready():
 		quit_game()
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and state=="play" and is_node_ready():
-		set_mode("pause")
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
+		if state=="play": set_mode("pause")
+		elif state=="film": film.pause_at(true)
 
 func _input(e):
 	if state=="closing": return
+	if state=="film":
+		film.command(e)
+		return
 	if state=="play" and fort.kind>=0 and e is InputEventMouseButton and e.pressed:
 		match e.button_index:
 			MOUSE_BUTTON_LEFT:
@@ -654,6 +663,7 @@ func interact():
 			relay.support()
 			enemy(home+Vector3(0,0,-27),38,false,true)
 			wave=0
+			film.play("breach")
 	elif target in towers:
 		if towers.find(target) in fixed: return
 		if spend(3):
@@ -670,6 +680,7 @@ func interact():
 						break
 			relay.tower(i)
 			save_run(false)
+			if fixed.size()==2: film.play("tunnel")
 	elif items.has(target):
 		taken[target]=true
 		items[target].queue_free()
@@ -864,9 +875,12 @@ func down(key):
 var intro_time=0.0
 func _physics_process(d):
 	if state=="win":
-		clock+=d
-		evac.fly(self,d,true)
-		launch_cam.look_at(evac.position+Vector3(-5.,0,-1.5))
+		if auto_films:
+			evac.depart(self,d)
+		else:
+			clock+=d
+			evac.fly(self,d,true)
+			launch_cam.look_at(evac.position+Vector3(-5.,0,-1.5))
 		return
 	if state=="start":
 		intro_time+=d
@@ -997,7 +1011,7 @@ func _physics_process(d):
 				defense=-1.
 				save_run(false)
 				sos.flyer.hide()
-				set_mode("win")
+				if not film.play(film.ending_id(),"win"): set_mode("win")
 				return
 		elif profiles.completed:
 			goal="Свободная игра"
@@ -1023,6 +1037,7 @@ func _physics_process(d):
 	
 	hint.text=toast if ttl>0 else prompt
 	mission_tick(d,p)
+	if state!="play": return
 	map_view.tick()
 	garage.tick(d)
 	raid.tick(d)
@@ -1555,6 +1570,7 @@ func mission_action():
 		if stage!=prior:
 			relay.finish_pin(CAMP)
 			save_run(false)
+			if prior==0 and film.play("mira","shop"): return true
 		show_page(true)
 		return true
 	if stage==1 and p.distance_to(RADIO)<2.2:
@@ -1602,6 +1618,7 @@ func mission_tick(d,p):
 		relay.finish_pin(WRECK)
 		save_run(false)
 		say("Записи получены. Вернись в лагерь")
+		film.play("convoy")
 
 
 var sparks=preload("res://art/sparks.gd").new()
@@ -1653,6 +1670,8 @@ func presentation():
 	fullscreen=cfg.get_value("video","fullscreen",false)
 	limit_fps=clampi(cfg.get_value("video","cap",0),0,4)
 	tips=cfg.get_value("hud","tips",true)
+	auto_films=cfg.get_value("cinema","auto",true)
+	film.captions=clampi(cfg.get_value("cinema","font",1),0,2)
 	ink_enabled=cfg.get_value("video","outline19",false)
 	gun.reduced=cfg.get_value("video","stable",false)
 	quality=clampi(cfg.get_value("video","level",1),0,2)
@@ -1682,6 +1701,8 @@ func apply_options():
 	cfg.set_value("video","fullscreen",fullscreen)
 	cfg.set_value("video","cap",limit_fps)
 	cfg.set_value("hud","tips",tips)
+	cfg.set_value("cinema","auto",auto_films)
+	cfg.set_value("cinema","font",film.captions)
 	cfg.set_value("video","outline19",ink_enabled)
 	cfg.set_value("video","level",quality)
 	cfg.set_value("video","stable",gun.reduced)

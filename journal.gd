@@ -5,7 +5,18 @@ var row=0
 var note=""
 var confirm=false
 var jobs=[]
-var tabs=["Задания","Лагерь","Эфир","Памятка"]
+var tabs=["Задания","Лагерь","Эфир","Памятка","Сцены"]
+const UNLOCK=["Начни игру.","Познакомься с Мирой в лагере.","Скачай данные у южного конвоя.","Запусти любые две вышки.","Забери кассету из архива.","Передай кассету Мире.","Вызови вертолёт у ворот.","Заверши эвакуацию."]
+const BLURBS=[
+	"На пустой дороге оживает приёмник. Кто-то на частоте 98,4 всё ещё ждёт ответа.",
+	"У Миры есть одна зацепка. На первом этаже в Северном квартале осталась рация водителей.",
+	"Самописец сохранил последние секунды перед исчезновением южного конвоя.",
+	"Под землёй тоже слышат, как оживают вышки. На обратный вызов остаётся совсем мало времени.",
+	"Два голоса, затёртая магнитная дорожка и схема выхода из штольни. Сохрани запись до встречи с Мирой.",
+	"Мира вызывает спасателей. Теперь они знают, где искать вход.",
+	"Поперёк дороги встала последняя преграда. За ней что-то движется.",
+	"Этот рейс помнит тех, кому ты успел помочь до вылета."
+]
 const GUIDE=[
 	["Первые шаги","Подойди к ящику у дороги и нажми E. Для первой вышки нужно 3 детали. T на карте выберет ближайшую вышку. Выйди из машины в нескольких метрах от мачты.","L или F1 открывает журнал. Выбери задание и нажми Enter. Маршрут появится на мини-карте. На карте M можно добавить точки через Shift + ЛКМ."],
 	["Схватки","ЛКМ — выстрел. ПКМ — удар, а с винтовкой или арбалетом — прицел. Зажми Ctrl, чтобы двигаться тише. Заманивай стаю броском Q. Нажми 6 для сканирования и оглушения.","Z — рывок. Выйди за край оранжевой зоны перед ударом, прыгни в момент волны. Таран открывает уязвимый отсек после промаха."],
@@ -58,10 +69,10 @@ func open():
 	queue_redraw()
 
 func length_():
-	return [jobs.size(),3,5,GUIDE.size()][tab]
+	return [jobs.size(),3,5,GUIDE.size(),8][tab]
 
 func change(t,i):
-	tab=posmod(t,4)
+	tab=posmod(t,tabs.size())
 	row=posmod(i,length_())
 	selection=row+10
 	if tab==0: g.relay.selected=row
@@ -95,7 +106,7 @@ func route(p,name_):
 	g.say("Маршрут    /    "+name_)
 
 func activate(id):
-	if id<4: change(id,0)
+	if id<tabs.size(): change(id,0)
 	elif id==99: g.set_mode("play")
 	elif id==50:
 		if tab==0 and not jobs[row][6]:
@@ -111,6 +122,9 @@ func activate(id):
 			if row not in g.sos.crew: route(g.sos.sites[row],g.sos.NAMES[row])
 			elif g.hero.position.distance_to(g.CAMP)>9.: route(g.CAMP,"Лагерь Миры")
 			else: note=g.relay.improve(row)
+		elif tab==4:
+			var film_id=g.film.library()[row]
+			if g.film.unlocked(film_id): g.film.play(film_id,"journal")
 	elif id>=10: change(tab,id-10)
 	queue_redraw()
 
@@ -122,9 +136,9 @@ func _draw():
 	words(458,57,"СЛОТ 0%d    /    %s"%[g.profiles.slot+1,g.profiles.LEVEL[g.profiles.level].to_upper()],15,LIVE,320,true)
 	words(795,57,"Детали %d     •     Жетоны %d"%[g.scrap,g.tokens],16,FOCUS,266,true)
 	button(99,1080,26,150,49,"Назад","Esc")
-	for i in 4:
-		button(i,52+i*297,100,285,48,tabs[i],"0%d"%(i+1))
-		if i==tab: tile(52+i*297,146,285,3,LIVE)
+	for i in tabs.size():
+		button(i,52+i*237,100,228,48,tabs[i],"0%d"%(i+1))
+		if i==tab: tile(52+i*237,146,228,3,LIVE)
 	var r=g.relay
 	for i in length_():
 		var title=""
@@ -140,8 +154,14 @@ func _draw():
 				title=r.REPORTS[i][0] if i<4 else "БЕЛАЯ ЧАЙКА"
 				stat="В эфире" if i in g.fixed or (i==4 and r.phase>=2) else "Помехи"
 			3: title=GUIDE[i][0]
-		button(10+i,52,179+i*63,374,55,title,stat)
-		if row==i: tile(52,179+i*63,5,55,LIVE)
+			4:
+				var film_id=g.film.library()[i]
+				var opened=g.film.unlocked(film_id)
+				title=g.film.TITLES[film_id] if opened else "Эпизод 0%d"%(i+1)
+				stat="Открыто" if opened else "Закрыто"
+		var step_y=55 if tab==4 else 63
+		button(10+i,52,179+i*step_y,374,step_y-8,title,stat)
+		if row==i: tile(52,179+i*step_y,5,step_y-8,LIVE)
 	tile(450,179,778,434,BASE)
 	var name_=""
 	var tag=""
@@ -190,6 +210,14 @@ func _draw():
 			tag="ПАМЯТКА    /    0%d"%(row+1)
 			description=GUIDE[row][1]
 			benefit=GUIDE[row][2]
+		4:
+			var film_id=g.film.library()[row]
+			var opened=g.film.unlocked(film_id)
+			name_=g.film.TITLES[film_id] if opened else "Эпизод 0%d"%(row+1)
+			tag=g.film.PLACES[film_id] if opened else "ЗАПИСЬ НЕДОСТУПНА"
+			description=BLURBS[row] if opened else UNLOCK[row]
+			benefit="Пробел   Пауза      C   Субтитры      Esc   Пропуск" if opened else "Сцена появится здесь по ходу игры."
+			if opened: action="Смотреть"
 	words(494,222,tag,15,LIVE,515,true)
 	words(492,281,name_,32,PAPER,650,true)
 	paragraph(494,349,description,656,19,PAPER,29)

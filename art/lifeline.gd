@@ -102,3 +102,22 @@ func fly(g,d,ending=false):
 	beacon.visible=fmod(t,1.3)<.24
 	beam.visible=g.quality>0 and not ending
 	if beam.visible: beam.look_at(g.home+Vector3(4.*sin(t),0,4.*cos(t)),Vector3.UP)
+
+# The cinematic has already shown touchdown. Keep flying north behind the
+# results menu without letting menu time advance the campaign clock.
+var depart_time=0.
+func depart(g,d):
+	depart_time+=d
+	var t=depart_time
+	beam.hide()
+	hub.rotation.y+=d*26.7
+	tail.rotation.x+=d*67.
+	beacon.visible=fmod(t,1.3)<.24
+	var dist=minf(t,22.)
+	position=g.home+Vector3(dist*2.15,9.8+dist*2.8,-29.-dist*10.2)
+	rotation=Vector3(-.093,-.216,.082*cos(t*.72))
+	var frame=g.home+Vector3(-5.,9.8,-30.5)
+	g.launch_cam.look_at(frame+Vector3(0,1.6*(1.-exp(-t*.74)),0))
+	if t>14. and visible:
+		hide()
+		engine.stop()
