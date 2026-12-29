@@ -1,0 +1,73 @@
+[gd_scene load_steps=16 format=3]
+
+[ext_resource type="PackedScene" path="res://art/cast/rig.tscn" id="1_rig"]
+[ext_resource type="Skin" path="res://art/cast/bind.tres" id="skin"]
+[ext_resource type="Shader" path="res://art/cast.gdshader" id="2_nogc0"]
+[ext_resource type="Texture2D" path="res://art/cast/weathered.res" id="3_yso80"]
+[ext_resource type="Texture2D" path="res://art/cast/scar.res" id="4_27drt"]
+[ext_resource type="Texture2D" path="res://art/cast/trim_n.res" id="5_idnql"]
+[ext_resource type="Texture2D" path="res://art/cast/iris.res" id="6_pngnl"]
+[ext_resource type="Texture2D" path="res://art/cast/scar_n.res" id="7_g82rb"]
+[ext_resource type="Texture2D" path="res://art/cast/trim.res" id="8_b3s3h"]
+[ext_resource type="Texture2D" path="res://art/cast/weathered_n.res" id="9_se1v4"]
+[ext_resource type="ArrayMesh" path="res://art/cast/shell.res" id="10_mcj86"]
+[ext_resource type="ArrayMesh" path="res://art/cast/trousers.res" id="11_srr7c"]
+[ext_resource type="ArrayMesh" path="res://art/cast/face_singer.res" id="12_0laqp"]
+[ext_resource type="ArrayMesh" path="res://art/cast/field_singer.res" id="13_2enua"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ni8qs"]
+render_priority = 0
+shader = ExtResource("2_nogc0")
+shader_parameter/canvas = ExtResource("3_yso80")
+shader_parameter/weave = ExtResource("9_se1v4")
+shader_parameter/complexion = ExtResource("4_27drt")
+shader_parameter/pores = ExtResource("7_g82rb")
+shader_parameter/iris = ExtResource("6_pngnl")
+shader_parameter/trim = ExtResource("8_b3s3h")
+shader_parameter/grain = ExtResource("5_idnql")
+shader_parameter/dye = Color(0.454902, 0.203922, 0.329412, 1)
+shader_parameter/tint = Color(0.85098, 0.721569, 0.788235, 1)
+shader_parameter/trousers = Color(0.258824, 0.180392, 0.219608, 1)
+shader_parameter/wetness = 0.0
+shader_parameter/infected = true
+shader_parameter/detail = true
+shader_parameter/mirror_scar = true
+shader_parameter/iris_shift = 0.0
+
+[node name="Singer" instance=ExtResource("1_rig")]
+scale = Vector3(0.955, 1, 1)
+bones/4/rotation = Quaternion(-0.0565411, 0.0347153, -0.0557736, 0.996237)
+bones/12/rotation = Quaternion(0.0865502, 0.00767976, -0.0880502, 0.992319)
+bones/13/rotation = Quaternion(0.208145, -0.0114595, 0.0537646, 0.976552)
+bones/15/rotation = Quaternion(-0.0179929, -0.000467922, -0.0259929, 0.9995)
+bones/16/rotation = Quaternion(-0.0699428, 0, 0, 0.997551)
+bones/17/rotation = Quaternion(0.0878865, 0, 0, 0.996131)
+bones/18/rotation = Quaternion(0.151807, -0.0134701, 0.087352, 0.98445)
+bones/19/rotation = Quaternion(0.208145, 0.0114595, -0.0537646, 0.976552)
+bones/21/rotation = Quaternion(0.0878568, -0.00228479, 0.0258965, 0.995794)
+bones/22/rotation = Quaternion(-0.0699428, 0, 0, 0.997551)
+bones/23/rotation = Quaternion(-0.017999, 0, 0, 0.999838)
+
+[node name="shell" type="MeshInstance3D" parent="."]
+material_override = SubResource("ShaderMaterial_ni8qs")
+custom_aabb = AABB(-1.17, -0.33, -1.28, 2.34, 2.69, 2.34)
+mesh = ExtResource("10_mcj86")
+skin = ExtResource("skin")
+
+[node name="trousers" type="MeshInstance3D" parent="."]
+material_override = SubResource("ShaderMaterial_ni8qs")
+custom_aabb = AABB(-1.17, -0.33, -1.28, 2.34, 2.69, 2.34)
+mesh = ExtResource("11_srr7c")
+skin = ExtResource("skin")
+
+[node name="face_singer" type="MeshInstance3D" parent="."]
+material_override = SubResource("ShaderMaterial_ni8qs")
+custom_aabb = AABB(-1.17, -0.33, -1.28, 2.34, 2.69, 2.34)
+mesh = ExtResource("12_0laqp")
+skin = ExtResource("skin")
+
+[node name="field_singer" type="MeshInstance3D" parent="."]
+material_override = SubResource("ShaderMaterial_ni8qs")
+custom_aabb = AABB(-1.17, -0.33, -1.28, 2.34, 2.69, 2.34)
+mesh = ExtResource("13_2enua")
+skin = ExtResource("skin")

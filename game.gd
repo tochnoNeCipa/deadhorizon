@@ -859,6 +859,7 @@ func sky():
 	var cycle=fposmod(clock*.055-1.6,TAU)
 	saturation=smoothstep(.53,.98,mist) if cycle<PI*.5 else 1.-smoothstep(2.14,4.24,cycle)
 	Kit.palette.set_shader_parameter("rain",maxf(.78*saturation,mist))
+	Actor.Cast.weather(maxf(.78*saturation,mist),quality)
 	Kit.palette.set_shader_parameter("evening",clampf(1.-day+.28*dusk+.18*mist,0.,1.))
 	atmosphere.lighting(self,solar,day,dusk,mist)
 	rain.mesh.material.set_shader_parameter("strength",smoothstep(.52,.89,mist))
@@ -945,7 +946,9 @@ func _physics_process(d):
 	traces.tick(self,d)
 	atmosphere.motion(self)
 	for person in locals:
-		if hero.position.distance_to(person.global_position)<36:
+		var distance=hero.position.distance_to(person.global_position)
+		person.rig.distance_lod(distance,quality,cam.fov)
+		if distance<36:
 			person.animate(d,0,9)
 			var dir=hero.position-person.global_position
 			if dir.length()<6: person.rotation.y=lerp_angle(person.rotation.y,atan2(-dir.x,-dir.z),d*4)
@@ -1477,9 +1480,9 @@ func destination():
 
 const Actor=preload("res://art/actor.gd")
 var locals=[]
-func survivor(p,color):
+func survivor(p,role):
 	var person=group(self,p)
-	var model=Actor.new().make(person,3 if color=="ce7734" else 4)
+	var model=Actor.new().make(person,3 if role=="mira" else 4,-1,role)
 	locals.append(model)
 	shadow(person,Vector3.ZERO,.88,.66)
 
@@ -1487,12 +1490,12 @@ func settlement():
 	dressing(CAMP)
 	for x in [-1,1]:
 		building(self,CAMP+Vector3(x*13,0,5),PI,0)
-		survivor(CAMP+Vector3(x*11,0,-1),"557362")
+		survivor(CAMP+Vector3(x*11,0,-1),"chief" if x<0 else "ilya")
 		block(self,CAMP+Vector3(3*x,2,0),Vector3(.2,4,.2),"384449")
 		part(self,CAMP+Vector3(3*x,3.5,0),Vector3(.36,.55,.36),"ffda77")
 	block(self,CAMP+Vector3.UP*.54,Vector3(5,1.08,1),"73492e")
 	part(self,CAMP+Vector3.UP*4,Vector3(7,.22,5),rust)
-	survivor(CAMP+Vector3.BACK,"ce7734")
+	survivor(CAMP+Vector3.BACK,"mira")
 	radio_box=group(self,RADIO)
 	part(radio_box,Vector3.UP*.6,Vector3(1.3,1.2,.86),"273339")
 	part(radio_box,Vector3.UP*.92,Vector3(1.34,.22,.89),"ffda77")

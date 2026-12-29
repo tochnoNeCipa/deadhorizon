@@ -193,7 +193,11 @@ func deck():
 		hub.bar(Vector3.UP*.001,Vector3.UP*.002,.006,ASH,16)
 		wheels.append(hub.attach(cassette,p))
 	tape.attach(cassette)
-	player_hand = mira.glove(-1,true)
+	player_hand = K.show_mesh(self,preload("res://art/cast/cassette_hand.res"))
+	var fabric = StandardMaterial3D.new()
+	fabric.vertex_color_use_as_albedo = true
+	fabric.roughness = .76
+	player_hand.material_override = fabric
 
 func pose(t,i,u):
 	var line = shots[i]

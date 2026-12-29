@@ -1,0 +1,80 @@
+[gd_scene load_steps=17 format=3]
+
+[ext_resource type="PackedScene" path="res://art/cast/rig.tscn" id="1_rig"]
+[ext_resource type="Skin" path="res://art/cast/bind.tres" id="skin"]
+[ext_resource type="Shader" path="res://art/cast.gdshader" id="2_4j52o"]
+[ext_resource type="Texture2D" path="res://art/cast/weathered.res" id="3_up8ye"]
+[ext_resource type="Texture2D" path="res://art/cast/scar.res" id="4_h3o3b"]
+[ext_resource type="Texture2D" path="res://art/cast/trim_n.res" id="5_tlppm"]
+[ext_resource type="Texture2D" path="res://art/cast/iris.res" id="6_rgsjc"]
+[ext_resource type="Texture2D" path="res://art/cast/scar_n.res" id="7_uxu3k"]
+[ext_resource type="Texture2D" path="res://art/cast/trim.res" id="8_imxh4"]
+[ext_resource type="Texture2D" path="res://art/cast/weathered_n.res" id="9_lymm4"]
+[ext_resource type="ArrayMesh" path="res://art/cast/shell.res" id="10_vlrhn"]
+[ext_resource type="ArrayMesh" path="res://art/cast/trousers.res" id="11_2wnxb"]
+[ext_resource type="ArrayMesh" path="res://art/cast/face_runner.res" id="12_j58ti"]
+[ext_resource type="ArrayMesh" path="res://art/cast/kit_safety.res" id="13_oe0qd"]
+[ext_resource type="ArrayMesh" path="res://art/cast/field_runner.res" id="14_dhcuc"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_f63tn"]
+render_priority = 0
+shader = ExtResource("2_4j52o")
+shader_parameter/canvas = ExtResource("3_up8ye")
+shader_parameter/weave = ExtResource("9_lymm4")
+shader_parameter/complexion = ExtResource("4_h3o3b")
+shader_parameter/pores = ExtResource("7_uxu3k")
+shader_parameter/iris = ExtResource("6_rgsjc")
+shader_parameter/trim = ExtResource("8_imxh4")
+shader_parameter/grain = ExtResource("5_tlppm")
+shader_parameter/dye = Color(0.831373, 0.486275, 0.133333, 1)
+shader_parameter/tint = Color(0.952941, 0.815686, 0.678431, 1)
+shader_parameter/trousers = Color(0.223529, 0.196078, 0.176471, 1)
+shader_parameter/wetness = 0.0
+shader_parameter/infected = true
+shader_parameter/detail = true
+shader_parameter/mirror_scar = false
+shader_parameter/iris_shift = 0.5
+
+[node name="Runner" instance=ExtResource("1_rig")]
+scale = Vector3(0.907, 1, 1)
+bones/4/rotation = Quaternion(-0.0565411, 0.0347153, -0.0557736, 0.996237)
+bones/12/rotation = Quaternion(0.0865502, 0.00767976, -0.0880502, 0.992319)
+bones/13/rotation = Quaternion(0.208145, -0.0114595, 0.0537646, 0.976552)
+bones/15/rotation = Quaternion(-0.0179929, -0.000467922, -0.0259929, 0.9995)
+bones/16/rotation = Quaternion(-0.0699428, 0, 0, 0.997551)
+bones/17/rotation = Quaternion(0.0878865, 0, 0, 0.996131)
+bones/18/rotation = Quaternion(0.151807, -0.0134701, 0.087352, 0.98445)
+bones/19/rotation = Quaternion(0.208145, 0.0114595, -0.0537646, 0.976552)
+bones/21/rotation = Quaternion(0.0878568, -0.00228479, 0.0258965, 0.995794)
+bones/22/rotation = Quaternion(-0.0699428, 0, 0, 0.997551)
+bones/23/rotation = Quaternion(-0.017999, 0, 0, 0.999838)
+
+[node name="shell" type="MeshInstance3D" parent="."]
+material_override = SubResource("ShaderMaterial_f63tn")
+custom_aabb = AABB(-1.17, -0.33, -1.28, 2.34, 2.69, 2.34)
+mesh = ExtResource("10_vlrhn")
+skin = ExtResource("skin")
+
+[node name="trousers" type="MeshInstance3D" parent="."]
+material_override = SubResource("ShaderMaterial_f63tn")
+custom_aabb = AABB(-1.17, -0.33, -1.28, 2.34, 2.69, 2.34)
+mesh = ExtResource("11_2wnxb")
+skin = ExtResource("skin")
+
+[node name="face_runner" type="MeshInstance3D" parent="."]
+material_override = SubResource("ShaderMaterial_f63tn")
+custom_aabb = AABB(-1.17, -0.33, -1.28, 2.34, 2.69, 2.34)
+mesh = ExtResource("12_j58ti")
+skin = ExtResource("skin")
+
+[node name="kit_safety" type="MeshInstance3D" parent="."]
+material_override = SubResource("ShaderMaterial_f63tn")
+custom_aabb = AABB(-1.17, -0.33, -1.28, 2.34, 2.69, 2.34)
+mesh = ExtResource("13_oe0qd")
+skin = ExtResource("skin")
+
+[node name="field_runner" type="MeshInstance3D" parent="."]
+material_override = SubResource("ShaderMaterial_f63tn")
+custom_aabb = AABB(-1.17, -0.33, -1.28, 2.34, 2.69, 2.34)
+mesh = ExtResource("14_dhcuc")
+skin = ExtResource("skin")

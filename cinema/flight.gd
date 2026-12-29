@@ -19,7 +19,6 @@ var escort
 var land
 var medic
 var mira
-var legs
 var team=[]
 var flare
 var red
@@ -39,8 +38,6 @@ func build(g,chapter):
 		escort.build(true,g.quality>0)
 		work_shift()
 	if story=="dawn": specialists()
-	legs=Actor.new().make(self,3)
-	legs.spine.hide()
 	mira=Mira.new()
 	add_child(mira)
 	mira.build()
@@ -97,22 +94,9 @@ func build(g,chapter):
 	return list
 
 func specialists():
-	for j in 3:
-		var model=Actor.new().make(self,4)
-		var pack=K.new()
-		match j:
-			0:
-				pack.bar(Vector3(-.18,.66,.316),Vector3(.18,.66,.316),.097,"49694d",14)
-				pack.bar(Vector3(-.213,.48,.252),Vector3(-.22,.91,.282),.023,"313739")
-			1:
-				pack.box(Vector3(0,.35,.363),Vector3(.339,.246,.14),"eb992e",.029)
-				pack.box(Vector3(0,.36,.442),Vector3(.245,.102,.03),"3c4645")
-			2:
-				pack.box(Vector3(0,.376,.366),Vector3(.339,.291,.107),"f1e6d3",.026)
-				for dims in [Vector3(.213,.057,.021),Vector3(.057,.213,.02)]:
-					pack.box(Vector3(0,.376,.423),dims,"cb4328")
-		pack.attach(model.spine)
-		team.append(model)
+	# Lev boards first, then Yan. Lada is last, as in her line.
+	for role in ["lev","yan","lada"]:
+		team.append(Actor.new().make(self,4,-1,role,true))
 
 func work_shift():
 	medic=Crew.new()
@@ -162,6 +146,7 @@ func shift_pose(t,is_signal,u):
 		elif j%3==0 or j==1:
 			person.arms[1].rotation=Vector3(2.14+.22*sin(t*7.+j),0,.53+.226*sin(t*5.+j))
 			person.elbows[1].rotation.x=.681
+		person.rig.follow(person)
 
 func board(t,actor,x,lane):
 	var gait=clampf((-x-.61)*1.44,0.,1.)
@@ -175,20 +160,27 @@ func board(t,actor,x,lane):
 	actor.spine.rotation.x-=.545*climb
 	actor.spine.position.y-=.236*climb
 	actor.arms[1].rotation.x+=.94*climb
+	actor.rig.follow(actor)
 
 func last_passenger(t,u):
 	var turn=smoothstep(.325,.585,u)
 	var moving=smoothstep(.397,.985,u)
 	var x=-4.465+moving*3.609
 	var crouch=smoothstep(-2.13,-1.01,x)
-	board(t,legs,x,0.)
-	legs.rotation.y=lerpf(1.278,-PI*.5,turn)
-	mira.position=legs.position
-	mira.position.y-=.248*crouch
+	board(t,mira.body,x,0.)
+	mira.position=mira.body.position
 	mira.position.y+=.031*sin(x*7.21)*moving
-	mira.rotation.y=legs.rotation.y-PI
+	mira.body.position=Vector3.ZERO
+	mira.body.rotation.y=PI
+	mira.rotation.y=lerpf(1.278,-PI*.5,turn)-PI
 	var voice=smoothstep(.043,.12,u)*(1.-smoothstep(.57,.69,u))
 	mira.act(t,Vector2(.084+.468*turn,.06-.24*turn),-.052,voice,.39,turn*.73,crouch*4.1)
+	mira.body.spine.position.y-=.21*crouch
+	for leg in 2:
+		mira.body.legs[leg].rotation.x+=.48*crouch
+		mira.body.knees[leg].rotation.x-=.96*crouch
+		mira.body.boots[leg].rotation.x+=.48*crouch
+		mira.body.legs[leg].position.y-=.21*crouch
 	var sign_wave=smoothstep(.021,.123,u)*(1.-smoothstep(.235,.451,u))
 	mira.reach(0,Vector3(-.274-.206*sign_wave,.824+.83*sign_wave,.146+.126*sign_wave),Vector3(1.12-2.4*sign_wave,0,.27))
 	mira.reach(1,Vector3(.26,.92+.461*crouch,.186+.291*crouch),Vector3(1.33-.916*crouch,0,-.13))
@@ -208,7 +200,6 @@ func pose(t,i,u):
 	var k=smoothstep(0.,1.,u)
 	var wide=cue in ["climb","road","break"]
 	mira.visible=cue=="last" or cue=="silence"
-	legs.visible=cue=="last"
 	for j in team.size():
 		var x=-3.46+u*5.46-1.24*j
 		team[j].visible=cue=="friends" and x<-.583
@@ -236,6 +227,11 @@ func pose(t,i,u):
 			# She turns back toward the runway, then rests her hand on the overhead rail.
 			mira.rotation.y=-1.16
 			mira.position=Vector3(-.461,.583,-.027)
+			for leg in 2:
+				mira.body.legs[leg].position.y=.836
+				mira.body.legs[leg].rotation.x=1.38
+				mira.body.knees[leg].rotation.x=-1.46
+				mira.body.boots[leg].rotation.x=.08
 			mira.act(t,Vector2(-.137+u*.24,-.148+.194*u),-.073,0.,.76,.02,.637)
 			var rail=Vector3(-.925,2.345,-.076)
 			mira.reach(0,mira.transform.affine_inverse()*rail,Vector3(-.83,.18,.38))

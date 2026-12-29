@@ -253,7 +253,7 @@ func memory(g):
 	flood=g.lamp(self,Vector3(3.16,1.,-5),"89ceff",0.,10.)
 	fragments(33,true)
 	for j in 4:
-		var survivor=Actor.new().make(self,4)
+		var survivor=Actor.new().make(self,4,-1,"convoy_"+str(j),true)
 		survivor.rotation.y=-1.21-.063*j
 		survivor.scale=Vector3.ONE*(.87+j*.043)
 		g.shadow(survivor,Vector3.ZERO,.73,.59)
@@ -307,7 +307,7 @@ func flashback(t,dt):
 
 func barricade(g):
 	gate(g)
-	giant=Actor.new().make(self,2)
+	giant=Actor.new().make(self,2,-1,"",true)
 	giant.scale=Vector3.ONE*2.
 	giant.rotation.y=PI
 	giant.rest=.116
@@ -315,6 +315,7 @@ func barricade(g):
 	g.shadow(giant,Vector3.ZERO,1.35,1.23)
 	for j in 6:
 		var other=Actor.new().make(self,1 if j%3==0 else 0,j%4)
+		other.rig.use_detail(Actor.Cast.MEDIUM)
 		other.rotation.y=PI
 		g.shadow(other,Vector3.ZERO,.67,.63)
 		people.append(other)
@@ -380,6 +381,7 @@ func assault(t,dt):
 	giant.animate(dt,speed,4.)
 	giant.skull.rotation.y=.091*sin(t*1.68)
 	giant.spine.rotation.x-=.24*smash*(1.-smoothstep(7.21,8.47,t))
+	giant.rig.follow(giant)
 	for j in people.size():
 		var follower=people[j]
 		follower.position=Vector3((-1 if j%2 else 1)*(.88+j*.33),0.,-16.-.81*j+.922*t)

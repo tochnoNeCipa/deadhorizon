@@ -67,7 +67,7 @@ func setup(game):
 		beacon.bar(Vector3.UP*3.71,Vector3.UP*3.93,.211,TINT[i],12)
 		lamps.append(beacon.attach(root,Vector3(-1,0,-.88),"",Kit.glow(TINT[i])))
 		var npc=g.group(g,p+Vector3(.56,0,-.57))
-		var actor=g.Actor.new().make(npc,3 if i==0 else 4)
+		var actor=g.Actor.new().make(npc,4,-1,g.Actor.Cast.SPECIALISTS[i])
 		actor.rotation.y=PI
 		g.locals.append(actor)
 		people.append(npc)

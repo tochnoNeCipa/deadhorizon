@@ -42,23 +42,13 @@ func _ready():
 	add_child(bow)
 	bow.assemble(mat)
 	models.append(bow)
-	for side in [-1,1]:
-		var glove=Kit.new()
-		glove.oval(Vector3.ZERO,Vector3(.058,.058,.079),"393a35",16)
-		glove.box(Vector3(.049*side,.008,.01),Vector3(.024,.091,.098),"575340",.011)
-		for j in 4:
-			glove.oval(Vector3(.055*side,.029,-.046+j*.026),Vector3(.018,.025,.013),"232a2a")
-			glove.box(Vector3(-.023*side,.024,-.063+j*.03),Vector3(.075,.048,.026),"25282b",.009)
-		glove.tube(Vector3(.021*side,.018,.029),Vector3(.04*side,.064,-.04),.032,.021,"6a5b46")
-		glove.box(Vector3(.06*side,-.012,.036),Vector3(.016,.024,.032),STRIPE,.004)
-		gloves.append(glove.attach(self,Vector3.ZERO,"",mat))
-		var arm=Kit.new()
-		arm.tube(Vector3.ZERO,Vector3.BACK,.068,.092,"485856",9)
-		for j in range(3):
-			arm.bar(Vector3.BACK*(.085+j*.093),Vector3.BACK*(.15+j*.093),.076,["202b35","c67732","263137"][j],9)
-		arm.tube(Vector3.BACK*.41,Vector3.BACK*.71,.083,.103,"586657",9)
-		arm.bar(Vector3.BACK*.72,Vector3.BACK*.78,.104,"343839",9)
-		arms.append(arm.attach(self,Vector3.ZERO,"",mat))
+	for mesh in [preload("res://art/cast/glove_left.res"),preload("res://art/cast/glove_right.res")]:
+		var glove=Kit.show_mesh(self,mesh)
+		glove.material_override=mat
+		gloves.append(glove)
+		var arm=Kit.show_mesh(self,preload("res://art/cast/sleeve.res"))
+		arm.material_override=mat
+		arms.append(arm)
 	var blaze=Kit.new()
 	for i in 7:
 		var dir=Vector3(cos(i*TAU/7),sin(i*TAU/7),-.45)

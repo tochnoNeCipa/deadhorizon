@@ -88,6 +88,8 @@ var chasing=0
 var checking=0
 var bearing=0.
 var next_route=0.
+var lod_time=0.
+const NEAR_LIMIT=[3,6,10]
 var routes=preload("res://routes.gd").new()
 
 func spawn(b,record=[]):
@@ -159,7 +161,26 @@ func sense(b,m,dist,delta):
 func on_hit(b):
 	b.get_meta("mind").remember(g.hero.position,4.2,true)
 
+# Keep the closest characters detailed during a horde. The boss is exempt.
+func update_models():
+	var nearby=[]
+	for b in g.foes:
+		var model=b.get_node("Model")
+		var distance=b.position.distance_to(g.hero.position)
+		if b==g.boss:
+			model.rig.distance_lod(distance,g.quality,g.cam.fov)
+		else:
+			nearby.append([distance,model])
+	nearby.sort_custom(func(a,b): return a[0]<b[0])
+	for i in nearby.size():
+		var entry=nearby[i]
+		entry[1].rig.distance_lod(entry[0],g.quality,g.cam.fov,i<NEAR_LIMIT[g.quality])
+
 func tick(d,run,moving):
+	lod_time-=d
+	if lod_time<=0.:
+		lod_time=.133
+		update_models()
 	warning=""
 	warning_time=INF
 	threat=0.

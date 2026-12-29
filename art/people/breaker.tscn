@@ -1,0 +1,80 @@
+[gd_scene load_steps=17 format=3]
+
+[ext_resource type="PackedScene" path="res://art/cast/rig.tscn" id="1_rig"]
+[ext_resource type="Skin" path="res://art/cast/bind.tres" id="skin"]
+[ext_resource type="Shader" path="res://art/cast.gdshader" id="2_ucou8"]
+[ext_resource type="Texture2D" path="res://art/cast/weathered.res" id="3_mahet"]
+[ext_resource type="Texture2D" path="res://art/cast/wound.res" id="4_gub8y"]
+[ext_resource type="Texture2D" path="res://art/cast/trim_n.res" id="5_i48ke"]
+[ext_resource type="Texture2D" path="res://art/cast/iris.res" id="6_2xmvi"]
+[ext_resource type="Texture2D" path="res://art/cast/wound_n.res" id="7_1gulp"]
+[ext_resource type="Texture2D" path="res://art/cast/trim.res" id="8_a270w"]
+[ext_resource type="Texture2D" path="res://art/cast/weathered_n.res" id="9_18y1j"]
+[ext_resource type="ArrayMesh" path="res://art/cast/shell.res" id="10_ldpdi"]
+[ext_resource type="ArrayMesh" path="res://art/cast/trousers.res" id="11_pbk8p"]
+[ext_resource type="ArrayMesh" path="res://art/cast/face_breaker.res" id="12_4siho"]
+[ext_resource type="ArrayMesh" path="res://art/cast/kit_boss.res" id="13_r5ukh"]
+[ext_resource type="ArrayMesh" path="res://art/cast/field_heavy.res" id="14_nd1tq"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_80miq"]
+render_priority = 0
+shader = ExtResource("2_ucou8")
+shader_parameter/canvas = ExtResource("3_mahet")
+shader_parameter/weave = ExtResource("9_18y1j")
+shader_parameter/complexion = ExtResource("4_gub8y")
+shader_parameter/pores = ExtResource("7_1gulp")
+shader_parameter/iris = ExtResource("6_2xmvi")
+shader_parameter/trim = ExtResource("8_a270w")
+shader_parameter/grain = ExtResource("5_i48ke")
+shader_parameter/dye = Color(0.270588, 0.286275, 0.317647, 1)
+shader_parameter/tint = Color(0.788235, 0.752941, 0.721569, 1)
+shader_parameter/trousers = Color(0.176471, 0.2, 0.211765, 1)
+shader_parameter/wetness = 0.0
+shader_parameter/infected = true
+shader_parameter/detail = true
+shader_parameter/mirror_scar = true
+shader_parameter/iris_shift = 0.0
+
+[node name="Breaker" instance=ExtResource("1_rig")]
+scale = Vector3(1.165, 1, 1)
+bones/4/rotation = Quaternion(-0.0565411, 0.0347153, -0.0557736, 0.996237)
+bones/12/rotation = Quaternion(0.0859784, 0.012555, -0.143946, 0.985763)
+bones/13/rotation = Quaternion(0.208145, -0.0114595, 0.0537646, 0.976552)
+bones/15/rotation = Quaternion(-0.0179929, -0.000467922, -0.0259929, 0.9995)
+bones/16/rotation = Quaternion(-0.0699428, 0, 0, 0.997551)
+bones/17/rotation = Quaternion(0.0878865, 0, 0, 0.996131)
+bones/18/rotation = Quaternion(0.150804, -0.0220212, 0.142805, 0.977947)
+bones/19/rotation = Quaternion(0.208145, 0.0114595, -0.0537646, 0.976552)
+bones/21/rotation = Quaternion(0.0878568, -0.00228479, 0.0258965, 0.995794)
+bones/22/rotation = Quaternion(-0.0699428, 0, 0, 0.997551)
+bones/23/rotation = Quaternion(-0.017999, 0, 0, 0.999838)
+
+[node name="shell" type="MeshInstance3D" parent="."]
+material_override = SubResource("ShaderMaterial_80miq")
+custom_aabb = AABB(-1.17, -0.33, -1.28, 2.34, 2.69, 2.34)
+mesh = ExtResource("10_ldpdi")
+skin = ExtResource("skin")
+
+[node name="trousers" type="MeshInstance3D" parent="."]
+material_override = SubResource("ShaderMaterial_80miq")
+custom_aabb = AABB(-1.17, -0.33, -1.28, 2.34, 2.69, 2.34)
+mesh = ExtResource("11_pbk8p")
+skin = ExtResource("skin")
+
+[node name="face_breaker" type="MeshInstance3D" parent="."]
+material_override = SubResource("ShaderMaterial_80miq")
+custom_aabb = AABB(-1.17, -0.33, -1.28, 2.34, 2.69, 2.34)
+mesh = ExtResource("12_4siho")
+skin = ExtResource("skin")
+
+[node name="kit_boss" type="MeshInstance3D" parent="."]
+material_override = SubResource("ShaderMaterial_80miq")
+custom_aabb = AABB(-1.17, -0.33, -1.28, 2.34, 2.69, 2.34)
+mesh = ExtResource("13_r5ukh")
+skin = ExtResource("skin")
+
+[node name="field_heavy" type="MeshInstance3D" parent="."]
+material_override = SubResource("ShaderMaterial_80miq")
+custom_aabb = AABB(-1.17, -0.33, -1.28, 2.34, 2.69, 2.34)
+mesh = ExtResource("14_nd1tq")
+skin = ExtResource("skin")

@@ -1,0 +1,80 @@
+[gd_scene load_steps=17 format=3]
+
+[ext_resource type="PackedScene" path="res://art/cast/rig.tscn" id="1_rig"]
+[ext_resource type="Skin" path="res://art/cast/bind.tres" id="skin"]
+[ext_resource type="Shader" path="res://art/cast.gdshader" id="2_5gnyv"]
+[ext_resource type="Texture2D" path="res://art/cast/weathered.res" id="3_ohh7g"]
+[ext_resource type="Texture2D" path="res://art/cast/wound.res" id="4_eh2i8"]
+[ext_resource type="Texture2D" path="res://art/cast/trim_n.res" id="5_3s2om"]
+[ext_resource type="Texture2D" path="res://art/cast/iris.res" id="6_rgp1e"]
+[ext_resource type="Texture2D" path="res://art/cast/wound_n.res" id="7_uhwkb"]
+[ext_resource type="Texture2D" path="res://art/cast/trim.res" id="8_o7n2q"]
+[ext_resource type="Texture2D" path="res://art/cast/weathered_n.res" id="9_y5cbf"]
+[ext_resource type="ArrayMesh" path="res://art/cast/shell.res" id="10_56rfx"]
+[ext_resource type="ArrayMesh" path="res://art/cast/trousers.res" id="11_m7njv"]
+[ext_resource type="ArrayMesh" path="res://art/cast/face_guard.res" id="12_1a22o"]
+[ext_resource type="ArrayMesh" path="res://art/cast/kit_guard.res" id="13_10p31"]
+[ext_resource type="ArrayMesh" path="res://art/cast/field_armor.res" id="14_vu3r3"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_q1gfw"]
+render_priority = 0
+shader = ExtResource("2_5gnyv")
+shader_parameter/canvas = ExtResource("3_ohh7g")
+shader_parameter/weave = ExtResource("9_y5cbf")
+shader_parameter/complexion = ExtResource("4_eh2i8")
+shader_parameter/pores = ExtResource("7_uhwkb")
+shader_parameter/iris = ExtResource("6_rgp1e")
+shader_parameter/trim = ExtResource("8_o7n2q")
+shader_parameter/grain = ExtResource("5_3s2om")
+shader_parameter/dye = Color(0.160784, 0.27451, 0.4, 1)
+shader_parameter/tint = Color(0.87451, 0.87451, 0.784314, 1)
+shader_parameter/trousers = Color(0.156863, 0.211765, 0.25098, 1)
+shader_parameter/wetness = 0.0
+shader_parameter/infected = true
+shader_parameter/detail = true
+shader_parameter/mirror_scar = false
+shader_parameter/iris_shift = 0.0
+
+[node name="Guard" instance=ExtResource("1_rig")]
+scale = Vector3(1.083, 1, 1)
+bones/4/rotation = Quaternion(-0.0565411, 0.0347153, -0.0557736, 0.996237)
+bones/12/rotation = Quaternion(0.0859784, 0.012555, -0.143946, 0.985763)
+bones/13/rotation = Quaternion(0.208145, -0.0114595, 0.0537646, 0.976552)
+bones/15/rotation = Quaternion(-0.0179929, -0.000467922, -0.0259929, 0.9995)
+bones/16/rotation = Quaternion(-0.0699428, 0, 0, 0.997551)
+bones/17/rotation = Quaternion(0.0878865, 0, 0, 0.996131)
+bones/18/rotation = Quaternion(0.150804, -0.0220212, 0.142805, 0.977947)
+bones/19/rotation = Quaternion(0.208145, 0.0114595, -0.0537646, 0.976552)
+bones/21/rotation = Quaternion(0.0878568, -0.00228479, 0.0258965, 0.995794)
+bones/22/rotation = Quaternion(-0.0699428, 0, 0, 0.997551)
+bones/23/rotation = Quaternion(-0.017999, 0, 0, 0.999838)
+
+[node name="shell" type="MeshInstance3D" parent="."]
+material_override = SubResource("ShaderMaterial_q1gfw")
+custom_aabb = AABB(-1.17, -0.33, -1.28, 2.34, 2.69, 2.34)
+mesh = ExtResource("10_56rfx")
+skin = ExtResource("skin")
+
+[node name="trousers" type="MeshInstance3D" parent="."]
+material_override = SubResource("ShaderMaterial_q1gfw")
+custom_aabb = AABB(-1.17, -0.33, -1.28, 2.34, 2.69, 2.34)
+mesh = ExtResource("11_m7njv")
+skin = ExtResource("skin")
+
+[node name="face_guard" type="MeshInstance3D" parent="."]
+material_override = SubResource("ShaderMaterial_q1gfw")
+custom_aabb = AABB(-1.17, -0.33, -1.28, 2.34, 2.69, 2.34)
+mesh = ExtResource("12_1a22o")
+skin = ExtResource("skin")
+
+[node name="kit_guard" type="MeshInstance3D" parent="."]
+material_override = SubResource("ShaderMaterial_q1gfw")
+custom_aabb = AABB(-1.17, -0.33, -1.28, 2.34, 2.69, 2.34)
+mesh = ExtResource("13_10p31")
+skin = ExtResource("skin")
+
+[node name="field_armor" type="MeshInstance3D" parent="."]
+material_override = SubResource("ShaderMaterial_q1gfw")
+custom_aabb = AABB(-1.17, -0.33, -1.28, 2.34, 2.69, 2.34)
+mesh = ExtResource("14_vu3r3")
+skin = ExtResource("skin")

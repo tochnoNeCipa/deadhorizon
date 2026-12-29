@@ -1,0 +1,79 @@
+[gd_scene load_steps=17 format=3]
+
+[ext_resource type="PackedScene" path="res://art/cast/rig.tscn" id="1_rig"]
+[ext_resource type="Skin" path="res://art/cast/bind.tres" id="skin"]
+[ext_resource type="Shader" path="res://art/cast.gdshader" id="2_hio5j"]
+[ext_resource type="Texture2D" path="res://art/cast/canvas.res" id="3_8orcc"]
+[ext_resource type="Texture2D" path="res://art/cast/crew.res" id="4_0hhim"]
+[ext_resource type="Texture2D" path="res://art/cast/trim_n.res" id="5_m28sb"]
+[ext_resource type="Texture2D" path="res://art/cast/iris.res" id="6_lsx5m"]
+[ext_resource type="Texture2D" path="res://art/cast/crew_n.res" id="7_tc8mf"]
+[ext_resource type="Texture2D" path="res://art/cast/trim.res" id="8_3v58q"]
+[ext_resource type="Texture2D" path="res://art/cast/weathered_n.res" id="9_1h5q2"]
+[ext_resource type="ArrayMesh" path="res://art/cast/issue.res" id="10_t6xhw"]
+[ext_resource type="ArrayMesh" path="res://art/cast/trousers.res" id="11_gcb1m"]
+[ext_resource type="ArrayMesh" path="res://art/cast/face_chief.res" id="12_kqcda"]
+[ext_resource type="ArrayMesh" path="res://art/cast/kit_wool.res" id="13_7last"]
+[ext_resource type="ArrayMesh" path="res://art/cast/field_radio.res" id="14_183tc"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_veiek"]
+render_priority = 0
+shader = ExtResource("2_hio5j")
+shader_parameter/canvas = ExtResource("3_8orcc")
+shader_parameter/weave = ExtResource("9_1h5q2")
+shader_parameter/complexion = ExtResource("4_0hhim")
+shader_parameter/pores = ExtResource("7_tc8mf")
+shader_parameter/iris = ExtResource("6_lsx5m")
+shader_parameter/trim = ExtResource("8_3v58q")
+shader_parameter/grain = ExtResource("5_m28sb")
+shader_parameter/dye = Color(0.286275, 0.388235, 0.352941, 1)
+shader_parameter/tint = Color(1, 0.929412, 0.835294, 1)
+shader_parameter/trousers = Color(0.215686, 0.27451, 0.254902, 1)
+shader_parameter/wetness = 0.0
+shader_parameter/infected = false
+shader_parameter/detail = true
+shader_parameter/mirror_scar = false
+shader_parameter/iris_shift = 0.5
+
+[node name="Chief" instance=ExtResource("1_rig")]
+bones/4/rotation = Quaternion(0.000588835, 0.0379863, 0.0154882, 0.999158)
+bones/12/rotation = Quaternion(0.00697255, 0.000618687, -0.0883823, 0.996062)
+bones/13/rotation = Quaternion(0.104649, -0.00576149, 0.0546695, 0.992989)
+bones/15/rotation = Quaternion(-0.0179929, -0.000467922, -0.0259929, 0.9995)
+bones/16/rotation = Quaternion(-0.0699428, 0, 0, 0.997551)
+bones/17/rotation = Quaternion(0.0878865, 0, 0, 0.996131)
+bones/18/rotation = Quaternion(0.0726497, -0.00644634, 0.0881491, 0.993434)
+bones/19/rotation = Quaternion(0.104649, 0.00576149, -0.0546695, 0.992989)
+bones/21/rotation = Quaternion(0.0878568, -0.00228479, 0.0258965, 0.995794)
+bones/22/rotation = Quaternion(-0.0699428, 0, 0, 0.997551)
+bones/23/rotation = Quaternion(-0.017999, 0, 0, 0.999838)
+
+[node name="issue" type="MeshInstance3D" parent="."]
+material_override = SubResource("ShaderMaterial_veiek")
+custom_aabb = AABB(-1.17, -0.33, -1.28, 2.34, 2.69, 2.34)
+mesh = ExtResource("10_t6xhw")
+skin = ExtResource("skin")
+
+[node name="trousers" type="MeshInstance3D" parent="."]
+material_override = SubResource("ShaderMaterial_veiek")
+custom_aabb = AABB(-1.17, -0.33, -1.28, 2.34, 2.69, 2.34)
+mesh = ExtResource("11_gcb1m")
+skin = ExtResource("skin")
+
+[node name="face_chief" type="MeshInstance3D" parent="."]
+material_override = SubResource("ShaderMaterial_veiek")
+custom_aabb = AABB(-1.17, -0.33, -1.28, 2.34, 2.69, 2.34)
+mesh = ExtResource("12_kqcda")
+skin = ExtResource("skin")
+
+[node name="kit_wool" type="MeshInstance3D" parent="."]
+material_override = SubResource("ShaderMaterial_veiek")
+custom_aabb = AABB(-1.17, -0.33, -1.28, 2.34, 2.69, 2.34)
+mesh = ExtResource("13_7last")
+skin = ExtResource("skin")
+
+[node name="field_radio" type="MeshInstance3D" parent="."]
+material_override = SubResource("ShaderMaterial_veiek")
+custom_aabb = AABB(-1.17, -0.33, -1.28, 2.34, 2.69, 2.34)
+mesh = ExtResource("14_183tc")
+skin = ExtResource("skin")

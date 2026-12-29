@@ -38,7 +38,7 @@ func _draw():
 	var paused=g.state=="pause"
 	var end=g.state=="win"
 	var dead=g.state=="dead"
-	words(50,696,"DEAD HORIZON    /    1.2     •     КОРДОН 07",13,MUTED,415,true)
+	words(50,696,"DEAD HORIZON    /    1.3     •     КОРДОН 07",13,MUTED,415,true)
 	match section:
 		"home":
 			var subtitle="Четыре вышки. Один коридор эвакуации."
